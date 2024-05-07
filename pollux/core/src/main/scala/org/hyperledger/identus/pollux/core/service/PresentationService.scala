@@ -27,6 +27,15 @@ trait PresentationService {
       options: Option[org.hyperledger.identus.pollux.core.model.presentation.Options],
   ): ZIO[WalletAccessContext, PresentationError, PresentationRecord]
 
+  def createSDJWTPresentationRecord(
+      pairwiseVerifierDID: DidId,
+      pairwiseProverDID: DidId,
+      thid: DidCommID,
+      connectionId: Option[String],
+      proofTypes: Seq[ProofType],
+      options: Option[org.hyperledger.identus.pollux.core.model.presentation.Options],
+  ): ZIO[WalletAccessContext, PresentationError, PresentationRecord]
+
   def createAnoncredPresentationRecord(
       pairwiseVerifierDID: DidId,
       pairwiseProverDID: DidId,

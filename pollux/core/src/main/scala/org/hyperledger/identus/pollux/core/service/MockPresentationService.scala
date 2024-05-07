@@ -28,6 +28,12 @@ object MockPresentationService extends Mock[PresentationService] {
         PresentationError,
         PresentationRecord
       ]
+  object CreateSDJWTPresentationRecord
+      extends Effect[
+        (DidId, DidId, DidCommID, Option[String], Seq[ProofType], Option[Options]),
+        PresentationError,
+        PresentationRecord
+      ]
 
   object CreateAnoncredPresentationRecord
       extends Effect[
@@ -87,6 +93,19 @@ object MockPresentationService extends Mock[PresentationService] {
       ): IO[PresentationError, PresentationRecord] =
         proxy(
           CreateJwtPresentationRecord,
+          (pairwiseVerifierDID, pairwiseProverDID, thid, connectionId, proofTypes, options)
+        )
+
+      override def createSDJWTPresentationRecord(
+          pairwiseVerifierDID: DidId,
+          pairwiseProverDID: DidId,
+          thid: DidCommID,
+          connectionId: Option[String],
+          proofTypes: Seq[ProofType],
+          options: Option[org.hyperledger.identus.pollux.core.model.presentation.Options],
+      ): ZIO[WalletAccessContext, PresentationError, PresentationRecord] =
+        proxy(
+          CreateSDJWTPresentationRecord,
           (pairwiseVerifierDID, pairwiseProverDID, thid, connectionId, proofTypes, options)
         )
 

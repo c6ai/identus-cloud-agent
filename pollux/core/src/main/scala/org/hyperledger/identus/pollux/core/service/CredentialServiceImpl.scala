@@ -400,7 +400,7 @@ private class CredentialServiceImpl(
       attachment: AttachmentDescriptor
   ) = for {
     _ <- credentialFormat match
-      case CredentialFormat.JWT =>
+      case CredentialFormat.JWT | CredentialFormat.SDJWT =>
         attachment.data match
           case JsonData(json) =>
             ZIO
@@ -409,12 +409,16 @@ private class CredentialServiceImpl(
                 CredentialServiceError
                   .UnexpectedError(s"Unexpected error parsing credential offer attachment: ${e.toString}")
               )
+          case Base64(base64) => // TODO
+            ZIO.fail(
+              CredentialServiceError
+                .UnexpectedError(s"A Base64 attachment it's not yet implemented for credential offer")
+            )
           case _ =>
             ZIO.fail(
               CredentialServiceError
                 .UnexpectedError(s"A JSON attachment is expected in the credential offer")
             )
-      case CredentialFormat.SDJWT => ??? // FIXME
       case CredentialFormat.AnonCreds =>
         attachment.data match
           case Base64(value) =>

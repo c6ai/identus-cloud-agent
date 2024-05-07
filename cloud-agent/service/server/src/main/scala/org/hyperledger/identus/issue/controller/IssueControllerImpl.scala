@@ -71,7 +71,7 @@ class IssueControllerImpl(
                   issuingDID = issuingDID.asCanonical
                 )
             } yield record
-          case SDJWT => // FIXME
+          case SDJWT =>
             for {
               issuingDID <- ZIO
                 .fromOption(request.issuingDID)

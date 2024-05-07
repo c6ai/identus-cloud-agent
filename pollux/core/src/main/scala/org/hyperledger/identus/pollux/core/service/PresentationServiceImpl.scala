@@ -230,7 +230,7 @@ private class PresentationServiceImpl(
       thid: DidCommID,
       connectionId: Option[String],
       proofTypes: Seq[ProofType],
-      maybeOptions: Option[org.hyperledger.identus.pollux.core.model.presentation.Options]
+      options: Option[org.hyperledger.identus.pollux.core.model.presentation.Options]
   ): ZIO[WalletAccessContext, PresentationError, PresentationRecord] = {
     createPresentationRecord(
       pairwiseVerifierDID,
@@ -239,7 +239,26 @@ private class PresentationServiceImpl(
       connectionId,
       CredentialFormat.JWT,
       proofTypes,
-      maybeOptions.map(options => Seq(toJWTAttachment(options))).getOrElse(Seq.empty)
+      options.map(o => Seq(toJWTAttachment(o))).getOrElse(Seq.empty)
+    )
+  }
+
+  override def createSDJWTPresentationRecord(
+      pairwiseVerifierDID: DidId,
+      pairwiseProverDID: DidId,
+      thid: DidCommID,
+      connectionId: Option[String],
+      proofTypes: Seq[ProofType],
+      options: Option[org.hyperledger.identus.pollux.core.model.presentation.Options],
+  ): ZIO[WalletAccessContext, PresentationError, PresentationRecord] = {
+    createPresentationRecord(
+      pairwiseVerifierDID,
+      pairwiseProverDID,
+      thid,
+      connectionId,
+      CredentialFormat.SDJWT,
+      proofTypes,
+      options.map(o => Seq(toSDJWTAttachment(o))).getOrElse(Seq.empty)
     )
   }
 
@@ -999,6 +1018,13 @@ private class PresentationServiceImpl(
     AttachmentDescriptor.buildJsonAttachment(
       payload = PresentationAttachment.build(Some(options)),
       format = Some(PresentCredentialRequestFormat.JWT.name)
+    )
+  }
+
+  private[this] def toSDJWTAttachment(options: Options): AttachmentDescriptor = {
+    AttachmentDescriptor.buildJsonAttachment(
+      payload = PresentationAttachment.build(Some(options)),
+      format = Some(PresentCredentialRequestFormat.SDJWT.name)
     )
   }
 
