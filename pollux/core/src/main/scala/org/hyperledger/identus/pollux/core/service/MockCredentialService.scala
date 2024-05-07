@@ -29,6 +29,21 @@ object MockCredentialService extends Mock[CredentialService] {
         CredentialServiceError,
         IssueCredentialRecord
       ]
+  object CreateSDJWTIssueCredentialRecord
+      extends Effect[
+        (
+            DidId,
+            DidId,
+            DidCommID,
+            Option[String],
+            Json,
+            Option[Double],
+            Option[Boolean],
+            CanonicalPrismDID
+        ),
+        CredentialServiceError,
+        IssueCredentialRecord
+      ]
 
   object CreateAnonCredsIssueCredentialRecord
       extends Effect[
@@ -54,6 +69,7 @@ object MockCredentialService extends Mock[CredentialService] {
   object ReceiveCredentialRequest extends Effect[RequestCredential, CredentialServiceError, IssueCredentialRecord]
   object AcceptCredentialRequest extends Effect[DidCommID, CredentialServiceError, IssueCredentialRecord]
   object GenerateJWTCredential extends Effect[(DidCommID, String), CredentialServiceError, IssueCredentialRecord]
+  object GenerateSDJWTCredential extends Effect[DidCommID, CredentialServiceError, IssueCredentialRecord]
   object GenerateAnonCredsCredential extends Effect[DidCommID, CredentialServiceError, IssueCredentialRecord]
   object ReceiveCredentialIssue extends Effect[IssueCredential, CredentialServiceError, IssueCredentialRecord]
   object MarkOfferSent extends Effect[DidCommID, CredentialServiceError, IssueCredentialRecord]
@@ -81,6 +97,28 @@ object MockCredentialService extends Mock[CredentialService] {
       ): IO[CredentialServiceError, IssueCredentialRecord] =
         proxy(
           CreateJWTIssueCredentialRecord,
+          pairwiseIssuerDID,
+          pairwiseHolderDID,
+          thid,
+          maybeSchemaId,
+          claims,
+          validityPeriod,
+          automaticIssuance,
+          issuingDID
+        )
+
+      override def createSDJWTIssueCredentialRecord(
+          pairwiseIssuerDID: DidId,
+          pairwiseHolderDID: DidId,
+          thid: DidCommID,
+          maybeSchemaId: Option[String],
+          claims: Json,
+          validityPeriod: Option[Double],
+          automaticIssuance: Option[Boolean],
+          issuingDID: CanonicalPrismDID
+      ): IO[CredentialServiceError, IssueCredentialRecord] =
+        proxy(
+          CreateSDJWTIssueCredentialRecord,
           pairwiseIssuerDID,
           pairwiseHolderDID,
           thid,
@@ -145,6 +183,11 @@ object MockCredentialService extends Mock[CredentialService] {
           statusListRegistryUrl: String,
       ): IO[CredentialServiceError, IssueCredentialRecord] =
         proxy(GenerateJWTCredential, recordId, statusListRegistryUrl)
+
+      override def generateSDJWTCredential(
+          recordId: DidCommID
+      ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] =
+        proxy(GenerateSDJWTCredential, recordId)
 
       override def generateAnonCredsCredential(
           recordId: DidCommID

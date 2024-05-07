@@ -47,6 +47,7 @@ class PresentProofControllerImpl(
                 },
                 options = request.options.map(x => Options(x.challenge, x.domain))
               )
+          case CredentialFormat.SDJWT => ??? // TODO
           case CredentialFormat.AnonCreds =>
             request.anoncredPresentationRequest match {
               case Some(presentationRequest) =>

@@ -32,6 +32,17 @@ trait CredentialService {
       issuingDID: CanonicalPrismDID
   ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord]
 
+  def createSDJWTIssueCredentialRecord(
+      pairwiseIssuerDID: DidId,
+      pairwiseHolderDID: DidId,
+      thid: DidCommID,
+      maybeSchemaId: Option[String],
+      claims: io.circe.Json,
+      validityPeriod: Option[Double] = None,
+      automaticIssuance: Option[Boolean],
+      issuingDID: CanonicalPrismDID
+  ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord]
+
   def createAnonCredsIssueCredentialRecord(
       pairwiseIssuerDID: DidId,
       pairwiseHolderDID: DidId,
@@ -99,6 +110,10 @@ trait CredentialService {
   def generateJWTCredential(
       recordId: DidCommID,
       statusListRegistryUrl: String,
+  ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord]
+
+  def generateSDJWTCredential(
+      recordId: DidCommID,
   ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord]
 
   def generateAnonCredsCredential(

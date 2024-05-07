@@ -331,6 +331,28 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
               _,
               _,
               PresentationPending,
+              CredentialFormat.SDJWT,
+              oRequestPresentation,
+              _,
+              _,
+              credentialsToUse,
+              _,
+              _,
+              _,
+              _,
+              _
+            ) => // Prover
+          ??? // FIXME
+        case PresentationRecord(
+              id,
+              _,
+              _,
+              _,
+              _,
+              _,
+              _,
+              _,
+              PresentationPending,
               CredentialFormat.AnonCreds,
               oRequestPresentation,
               _,
@@ -614,6 +636,28 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
                     "present_proof_flow_verifier_presentation_received_to_verification_success_or_failure_flow_ms_gauge"
                   )
                   .trackDurationWith(_.toMetricsSeconds)
+        case PresentationRecord(
+              id,
+              _,
+              _,
+              _,
+              _,
+              _,
+              _,
+              _,
+              PresentationReceived,
+              CredentialFormat.SDJWT,
+              mayBeRequestPresentation,
+              _,
+              presentation,
+              _,
+              _,
+              _,
+              _,
+              _,
+              _
+            ) => // Verifier
+          ??? // FIXME
         case PresentationRecord(
               _,
               _,
