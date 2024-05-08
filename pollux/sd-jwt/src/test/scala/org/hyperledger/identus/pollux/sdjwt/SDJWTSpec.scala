@@ -67,6 +67,9 @@ object SDJWTSpec extends ZIOSpecDefault {
   override def spec = suite("SDJWTRawSpec")(
     test("issue credential") {
       val credential = SDJWT.issueCredential(ISSUER_KEY, CLAIMS)
+      println("*******************************")
+      println(credential.value)
+      println("*******************************")
       assertTrue(!credential.value.isEmpty())
     },
     test("make presentation") {

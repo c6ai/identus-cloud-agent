@@ -585,7 +585,7 @@ private class CredentialServiceImpl(
     } yield record
   }
 
-  override def generateJWTCredentialRequest(
+  override def generateSDJWTCredentialRequest(
       recordId: DidCommID
   ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = {
     ???
