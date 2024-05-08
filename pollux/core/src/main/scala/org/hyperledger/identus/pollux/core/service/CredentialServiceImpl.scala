@@ -585,6 +585,45 @@ private class CredentialServiceImpl(
     } yield record
   }
 
+  override def generateJWTCredentialRequest(
+      recordId: DidCommID
+  ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = {
+    ???
+    // for {
+    //   record <- getRecordWithState(recordId, ProtocolState.RequestPending)
+    //   subjectId <- ZIO
+    //     .fromOption(record.subjectId)
+    //     .mapError(_ => CredentialServiceError.UnexpectedError(s"Subject Id not found in record: ${recordId.value}"))
+    //   subjectDID <- ZIO
+    //     .fromEither(PrismDID.fromString(subjectId))
+    //     .mapError(_ => CredentialServiceError.UnsupportedDidFormat(subjectId))
+    //   longFormPrismDID <- getLongForm(subjectDID, true).mapError(err => UnexpectedError(err.getMessage))
+    //   jwtIssuer <- createJwtIssuer(longFormPrismDID, VerificationRelationship.Authentication)
+    //   presentationPayload <- createPresentationPayload(record, jwtIssuer)
+    //   signedPayload = JwtPresentation.encodeJwt(presentationPayload.toJwtPresentationPayload, jwtIssuer)
+    //   formatAndOffer <- ZIO
+    //     .fromOption(record.offerCredentialFormatAndData)
+    //     .mapError(_ => InvalidFlowStateError(s"No offer found for this record: $recordId"))
+    //   request = createDidCommRequestCredential(formatAndOffer._1, formatAndOffer._2, signedPayload)
+    //   count <- credentialRepository
+    //     .updateWithJWTRequestCredential(recordId, request, ProtocolState.RequestGenerated)
+    //     .mapError(RepositoryError.apply) @@ CustomMetricsAspect.endRecordingTime(
+    //     s"${record.id}_issuance_flow_holder_req_pending_to_generated",
+    //     "issuance_flow_holder_req_pending_to_generated_ms_gauge"
+    //   ) @@ CustomMetricsAspect.startRecordingTime(s"${record.id}_issuance_flow_holder_req_generated_to_sent")
+    //   _ <- count match
+    //     case 1 => ZIO.succeed(())
+    //     case n => ZIO.fail(RecordIdNotFound(recordId))
+    //   record <- credentialRepository
+    //     .getIssueCredentialRecord(record.id)
+    //     .mapError(RepositoryError.apply)
+    //     .flatMap {
+    //       case None        => ZIO.fail(RecordIdNotFound(recordId))
+    //       case Some(value) => ZIO.succeed(value)
+    //     }
+    // } yield record
+  }
+
   override def generateAnonCredsCredentialRequest(
       recordId: DidCommID
   ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = {

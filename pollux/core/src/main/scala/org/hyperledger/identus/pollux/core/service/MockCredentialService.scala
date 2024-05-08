@@ -65,6 +65,7 @@ object MockCredentialService extends Mock[CredentialService] {
   object AcceptCredentialOffer
       extends Effect[(DidCommID, Option[String]), CredentialServiceError, IssueCredentialRecord]
   object GenerateJWTCredentialRequest extends Effect[DidCommID, CredentialServiceError, IssueCredentialRecord]
+  object GenerateSDJWTCredentialRequest extends Effect[DidCommID, CredentialServiceError, IssueCredentialRecord]
   object GenerateAnonCredsCredentialRequest extends Effect[DidCommID, CredentialServiceError, IssueCredentialRecord]
   object ReceiveCredentialRequest extends Effect[RequestCredential, CredentialServiceError, IssueCredentialRecord]
   object AcceptCredentialRequest extends Effect[DidCommID, CredentialServiceError, IssueCredentialRecord]
@@ -164,6 +165,11 @@ object MockCredentialService extends Mock[CredentialService] {
           recordId: DidCommID
       ): IO[CredentialServiceError, IssueCredentialRecord] =
         proxy(GenerateJWTCredentialRequest, recordId)
+
+      override def generateSDJWTCredentialRequest(
+          recordId: DidCommID
+      ): IO[CredentialServiceError, IssueCredentialRecord] =
+        proxy(GenerateSDJWTCredentialRequest, recordId)
 
       override def generateAnonCredsCredentialRequest(
           recordId: DidCommID
