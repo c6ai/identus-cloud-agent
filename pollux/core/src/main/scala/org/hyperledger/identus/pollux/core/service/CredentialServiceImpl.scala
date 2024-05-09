@@ -1298,8 +1298,7 @@ private class CredentialServiceImpl(
         )
       preview = offerCredentialData.body.credential_preview
       claims <- CredentialService.convertAttributesToJsonClaims(preview.body.attributes)
-      // FIXME convert to pem format String
-      sdJwtPrivateKey = SDJWTPrivateKey.fromPem(jwtIssuerKeys.privateKey.toString())
+      sdJwtPrivateKey = SDJWTPrivateKey.fromPem(SDJWT.convertED25519PrivateKeyToPEM(jwtIssuerKeys.privateKey.getEncoded))
       credential = SDJWT.issueCredential(sdJwtPrivateKey, claims.asJson.noSpaces)
 
       issueCredential = IssueCredential.build(
