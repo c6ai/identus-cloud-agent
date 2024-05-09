@@ -10,7 +10,12 @@ import org.hyperledger.identus.castor.core.service.DIDService
 import org.hyperledger.identus.mercury.model.*
 import org.hyperledger.identus.mercury.protocol.issuecredential.*
 import org.hyperledger.identus.pollux.*
-import org.hyperledger.identus.pollux.anoncreds.{AnoncredCreateCredentialDefinition, AnoncredCredential, AnoncredCredentialOffer, AnoncredLib}
+import org.hyperledger.identus.pollux.anoncreds.{
+  AnoncredCreateCredentialDefinition,
+  AnoncredCredential,
+  AnoncredCredentialOffer,
+  AnoncredLib
+}
 import org.hyperledger.identus.pollux.core.model.*
 import org.hyperledger.identus.pollux.core.model.CredentialFormat.AnonCreds
 import org.hyperledger.identus.pollux.core.model.IssueCredentialRecord.ProtocolState.OfferReceived
@@ -33,6 +38,7 @@ import java.rmi.UnexpectedException
 import java.time.{Instant, ZoneId}
 import java.util.UUID
 import scala.language.implicitConversions
+import org.hyperledger.identus.pollux.sdjwt.*
 
 object CredentialServiceImpl {
   val layer: URLayer[
@@ -543,9 +549,9 @@ private class CredentialServiceImpl(
     } yield jwtIssuer
   }
   private[this] def getSDJwtIssuerKeys(
-                                     jwtIssuerDID: PrismDID,
-                                     verificationRelationship: VerificationRelationship
-                                   ) = {
+      jwtIssuerDID: PrismDID,
+      verificationRelationship: VerificationRelationship
+  ) = {
     import org.hyperledger.identus.shared.crypto.Ed25519KeyPair
     for {
       // Automatically infer keyId to use by resolving DID and choose the corresponding VerificationRelationship
@@ -566,6 +572,7 @@ private class CredentialServiceImpl(
         )
     } yield ecKeyPair
   }
+
   override def generateJWTCredentialRequest(
       recordId: DidCommID
   ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = {
@@ -637,7 +644,7 @@ private class CredentialServiceImpl(
         .getIssueCredentialRecord(record.id)
         .mapError(RepositoryError.apply)
         .flatMap {
-          case None => ZIO.fail(RecordIdNotFound(recordId))
+          case None        => ZIO.fail(RecordIdNotFound(recordId))
           case Some(value) => ZIO.succeed(value)
         }
     } yield record
@@ -1275,9 +1282,6 @@ private class CredentialServiceImpl(
   override def generateSDJWTCredential(
       recordId: DidCommID,
   ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = {
-    import org.hyperledger.identus.pollux.sdjwt.*
-
-    //TODO FIXME Shailesh
     for {
       record <- getRecordWithState(recordId, ProtocolState.CredentialPending)
       issuingDID <- ZIO
@@ -1289,7 +1293,22 @@ private class CredentialServiceImpl(
           CredentialServiceError.UnexpectedError(s"Issue credential data not found in record: ${recordId.value}")
         )
       longFormPrismDID <- getLongForm(issuingDID, true).mapError(err => UnexpectedError(err.getMessage))
-      jwtIssuerKeys <- getSDJwtIssuerKeys(longFormPrismDID, VerificationRelationship.AssertionMethod)
+      maybeOfferOptions <- getOptionsFromOfferCredentialData(record)
+      requestJwt <- getJwtFromRequestCredentialData(record)
+
+      // domain/challenge validation + JWT verification
+      jwtPresentation <- validateRequestCredentialDataProof(maybeOfferOptions, requestJwt).tapBoth(
+        error =>
+          ZIO.logErrorCause("JWT Presentation Validation Failed!!", Cause.fail(error)) *> credentialRepository
+            .updateCredentialRecordProtocolState(
+              record.id,
+              ProtocolState.CredentialPending,
+              ProtocolState.ProblemReportPending
+            )
+            .mapError(t => RepositoryError(t)),
+        payload => ZIO.logInfo("JWT Presentation Validation Successful!")
+      )
+      jwtIssuerKey <- getSDJwtIssuerKeys(longFormPrismDID, VerificationRelationship.AssertionMethod)
       offerCredentialData <- ZIO
         .fromOption(record.offerCredentialData)
         .mapError(_ =>
@@ -1299,7 +1318,9 @@ private class CredentialServiceImpl(
         )
       preview = offerCredentialData.body.credential_preview
       claims <- CredentialService.convertAttributesToJsonClaims(preview.body.attributes)
-      sdJwtPrivateKey = SDJWTPrivateKey.fromPem(SDJWT.convertPrivateKeyToPEM(jwtIssuerKeys.privateKey.getEncoded, EllipticCurve.ED25519.name))
+      sdJwtPrivateKey = SDJWTPrivateKey.fromPem(
+        SDJWT.convertPrivateKeyToPEM(jwtIssuerKey.privateKey.getEncoded, EllipticCurve.ED25519.name)
+      )
       credential = SDJWT.issueCredential(sdJwtPrivateKey, claims.asJson.noSpaces)
 
       issueCredential = IssueCredential.build(
