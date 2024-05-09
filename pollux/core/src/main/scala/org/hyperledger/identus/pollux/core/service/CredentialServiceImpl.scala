@@ -10,12 +10,7 @@ import org.hyperledger.identus.castor.core.service.DIDService
 import org.hyperledger.identus.mercury.model.*
 import org.hyperledger.identus.mercury.protocol.issuecredential.*
 import org.hyperledger.identus.pollux.*
-import org.hyperledger.identus.pollux.anoncreds.{
-  AnoncredCreateCredentialDefinition,
-  AnoncredCredential,
-  AnoncredCredentialOffer,
-  AnoncredLib
-}
+import org.hyperledger.identus.pollux.anoncreds.{AnoncredCreateCredentialDefinition, AnoncredCredential, AnoncredCredentialOffer, AnoncredLib}
 import org.hyperledger.identus.pollux.core.model.*
 import org.hyperledger.identus.pollux.core.model.CredentialFormat.AnonCreds
 import org.hyperledger.identus.pollux.core.model.IssueCredentialRecord.ProtocolState.OfferReceived
@@ -546,7 +541,30 @@ private class CredentialServiceImpl(
       )
     } yield jwtIssuer
   }
-
+  private[this] def getSDJwtIssuerKeys(
+                                     jwtIssuerDID: PrismDID,
+                                     verificationRelationship: VerificationRelationship
+                                   ) = {
+    import org.hyperledger.identus.shared.crypto.Ed25519KeyPair
+    for {
+      // Automatically infer keyId to use by resolving DID and choose the corresponding VerificationRelationship
+      issuingKeyId <- didService
+        .resolveDID(jwtIssuerDID)
+        .mapError(e => UnexpectedError(s"Error occured while resolving Issuing DID during VC creation: ${e.toString}"))
+        .someOrFail(UnexpectedError(s"Issuing DID resolution result is not found"))
+        .map { case (_, didData) => didData.publicKeys.find(_.purpose == verificationRelationship).map(_.id) }
+        .someOrFail(
+          UnexpectedError(s"Issuing DID doesn't have a key in ${verificationRelationship.name} to use: $jwtIssuerDID")
+        )
+      ecKeyPair <- managedDIDService
+        .findDIDKeyPair(jwtIssuerDID.asCanonical, issuingKeyId)
+        .map(_.collect { case keyPair: Ed25519KeyPair => keyPair })
+        .mapError(e => UnexpectedError(s"Error occurred while getting issuer key-pair: ${e.toString}"))
+        .someOrFail(
+          UnexpectedError(s"Issuer key-pair does not exist in the wallet: ${jwtIssuerDID.toString}#$issuingKeyId")
+        )
+    } yield ecKeyPair
+  }
   override def generateJWTCredentialRequest(
       recordId: DidCommID
   ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = {
@@ -588,40 +606,40 @@ private class CredentialServiceImpl(
   override def generateSDJWTCredentialRequest(
       recordId: DidCommID
   ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = {
-    ???
-    // for {
-    //   record <- getRecordWithState(recordId, ProtocolState.RequestPending)
-    //   subjectId <- ZIO
-    //     .fromOption(record.subjectId)
-    //     .mapError(_ => CredentialServiceError.UnexpectedError(s"Subject Id not found in record: ${recordId.value}"))
-    //   subjectDID <- ZIO
-    //     .fromEither(PrismDID.fromString(subjectId))
-    //     .mapError(_ => CredentialServiceError.UnsupportedDidFormat(subjectId))
-    //   longFormPrismDID <- getLongForm(subjectDID, true).mapError(err => UnexpectedError(err.getMessage))
-    //   jwtIssuer <- createJwtIssuer(longFormPrismDID, VerificationRelationship.Authentication)
-    //   presentationPayload <- createPresentationPayload(record, jwtIssuer)
-    //   signedPayload = JwtPresentation.encodeJwt(presentationPayload.toJwtPresentationPayload, jwtIssuer)
-    //   formatAndOffer <- ZIO
-    //     .fromOption(record.offerCredentialFormatAndData)
-    //     .mapError(_ => InvalidFlowStateError(s"No offer found for this record: $recordId"))
-    //   request = createDidCommRequestCredential(formatAndOffer._1, formatAndOffer._2, signedPayload)
-    //   count <- credentialRepository
-    //     .updateWithJWTRequestCredential(recordId, request, ProtocolState.RequestGenerated)
-    //     .mapError(RepositoryError.apply) @@ CustomMetricsAspect.endRecordingTime(
-    //     s"${record.id}_issuance_flow_holder_req_pending_to_generated",
-    //     "issuance_flow_holder_req_pending_to_generated_ms_gauge"
-    //   ) @@ CustomMetricsAspect.startRecordingTime(s"${record.id}_issuance_flow_holder_req_generated_to_sent")
-    //   _ <- count match
-    //     case 1 => ZIO.succeed(())
-    //     case n => ZIO.fail(RecordIdNotFound(recordId))
-    //   record <- credentialRepository
-    //     .getIssueCredentialRecord(record.id)
-    //     .mapError(RepositoryError.apply)
-    //     .flatMap {
-    //       case None        => ZIO.fail(RecordIdNotFound(recordId))
-    //       case Some(value) => ZIO.succeed(value)
-    //     }
-    // } yield record
+    for {
+      // TODO similar logic generateJWTCredentialRequest
+      record <- getRecordWithState(recordId, ProtocolState.RequestPending)
+      subjectId <- ZIO
+        .fromOption(record.subjectId)
+        .mapError(_ => CredentialServiceError.UnexpectedError(s"Subject Id not found in record: ${recordId.value}"))
+      subjectDID <- ZIO
+        .fromEither(PrismDID.fromString(subjectId))
+        .mapError(_ => CredentialServiceError.UnsupportedDidFormat(subjectId))
+      longFormPrismDID <- getLongForm(subjectDID, true).mapError(err => UnexpectedError(err.getMessage))
+      jwtIssuer <- createJwtIssuer(longFormPrismDID, VerificationRelationship.Authentication)
+      presentationPayload <- createPresentationPayload(record, jwtIssuer)
+      signedPayload = JwtPresentation.encodeJwt(presentationPayload.toJwtPresentationPayload, jwtIssuer)
+      formatAndOffer <- ZIO
+        .fromOption(record.offerCredentialFormatAndData)
+        .mapError(_ => InvalidFlowStateError(s"No offer found for this record: $recordId"))
+      request = createDidCommRequestCredential(formatAndOffer._1, formatAndOffer._2, signedPayload)
+      count <- credentialRepository
+        .updateWithJWTRequestCredential(recordId, request, ProtocolState.RequestGenerated)
+        .mapError(RepositoryError.apply) @@ CustomMetricsAspect.endRecordingTime(
+        s"${record.id}_issuance_flow_holder_req_pending_to_generated",
+        "issuance_flow_holder_req_pending_to_generated_ms_gauge"
+      ) @@ CustomMetricsAspect.startRecordingTime(s"${record.id}_issuance_flow_holder_req_generated_to_sent")
+      _ <- count match
+        case 1 => ZIO.succeed(())
+        case n => ZIO.fail(RecordIdNotFound(recordId))
+      record <- credentialRepository
+        .getIssueCredentialRecord(record.id)
+        .mapError(RepositoryError.apply)
+        .flatMap {
+          case None => ZIO.fail(RecordIdNotFound(recordId))
+          case Some(value) => ZIO.succeed(value)
+        }
+    } yield record
   }
 
   override def generateAnonCredsCredentialRequest(
@@ -1255,7 +1273,45 @@ private class CredentialServiceImpl(
 
   override def generateSDJWTCredential(
       recordId: DidCommID,
-  ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = ??? // FIXME
+  ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = {
+    import org.hyperledger.identus.pollux.sdjwt.*
+
+    //TODO FIXME Shailesh
+    for {
+      record <- getRecordWithState(recordId, ProtocolState.CredentialPending)
+      issuingDID <- ZIO
+        .fromOption(record.issuingDID)
+        .mapError(_ => CredentialServiceError.UnexpectedError(s"Issuing Id not found in record: ${recordId.value}"))
+      issue <- ZIO
+        .fromOption(record.issueCredentialData)
+        .mapError(_ =>
+          CredentialServiceError.UnexpectedError(s"Issue credential data not found in record: ${recordId.value}")
+        )
+      longFormPrismDID <- getLongForm(issuingDID, true).mapError(err => UnexpectedError(err.getMessage))
+      jwtIssuerKeys <- getSDJwtIssuerKeys(longFormPrismDID, VerificationRelationship.AssertionMethod)
+      offerCredentialData <- ZIO
+        .fromOption(record.offerCredentialData)
+        .mapError(_ =>
+          CredentialServiceError.CreateCredentialPayloadFromRecordError(
+            new Throwable("Could not extract claims from \"requestCredential\" DIDComm message")
+          )
+        )
+      preview = offerCredentialData.body.credential_preview
+      claims <- CredentialService.convertAttributesToJsonClaims(preview.body.attributes)
+      // FIXME convert to pem format String
+      sdJwtPrivateKey = SDJWTPrivateKey.fromPem(jwtIssuerKeys.privateKey.toString())
+      credential = SDJWT.issueCredential(sdJwtPrivateKey, claims.asJson.noSpaces)
+
+      issueCredential = IssueCredential.build(
+        fromDID = issue.from,
+        toDID = issue.to,
+        thid = issue.thid,
+        credentials = Seq(IssueCredentialIssuedFormat.SDJWT -> credential.value.getBytes)
+      )
+      record <- markCredentialGenerated(record, issueCredential)
+    } yield record
+
+  }
 
   private[this] def allocateNewCredentialInStatusListForWallet(
       record: IssueCredentialRecord,

@@ -744,7 +744,7 @@ lazy val polluxCore = project
   .dependsOn(shared)
   .dependsOn(agentWalletAPI)
   .dependsOn(polluxVcJWT)
-  .dependsOn(vc, resolver, agentDidcommx, eventNotification, polluxAnoncreds)
+  .dependsOn(vc, resolver, agentDidcommx, eventNotification, polluxAnoncreds, polluxSDJWT)
 
 lazy val polluxDoobie = project
   .in(file("pollux/sql-doobie"))
