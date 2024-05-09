@@ -68,15 +68,18 @@ object SDJWT {
     val result: Boolean = verifier.verify(claims)
     result
   }
+
   //FIXME
-  def convertED25519PrivateKeyToPEM(encodedKey: Array[Byte]): String = {
+  def convertPrivateKeyToPEM(encodedKey: Array[Byte], algorithm: String): String = {
     import java.util.Base64
     import java.security.KeyFactory
     import java.security.spec.PKCS8EncodedKeySpec
     import java.security.PrivateKey
+
     val keySpec = new PKCS8EncodedKeySpec(encodedKey)
-    val keyFactory = KeyFactory.getInstance("Ed25519")
+    val keyFactory = KeyFactory.getInstance(algorithm) // Use the passed algorithm
     val privateKey: PrivateKey = keyFactory.generatePrivate(keySpec)
+
     val encoded = Base64.getMimeEncoder.encodeToString(privateKey.getEncoded)
     val pemKey = s"-----BEGIN PRIVATE KEY-----\n${encoded.grouped(64).mkString("\n")}\n-----END PRIVATE KEY-----"
     pemKey

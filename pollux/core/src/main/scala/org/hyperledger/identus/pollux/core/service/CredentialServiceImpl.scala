@@ -21,12 +21,13 @@ import org.hyperledger.identus.pollux.core.model.schema.CredentialSchema
 import org.hyperledger.identus.pollux.core.model.secret.CredentialDefinitionSecret
 import org.hyperledger.identus.pollux.core.repository.{CredentialRepository, CredentialStatusListRepository}
 import org.hyperledger.identus.pollux.vc.jwt.{ES256KSigner, Issuer as JwtIssuer, *}
+import org.hyperledger.identus.shared.crypto.Ed25519KeyPair
 import org.hyperledger.identus.shared.http.{DataUrlResolver, GenericUriResolver}
 import org.hyperledger.identus.shared.models.WalletAccessContext
 import org.hyperledger.identus.shared.utils.aspects.CustomMetricsAspect
 import zio.*
 import zio.prelude.ZValidation
-
+import org.hyperledger.identus.castor.core.model.did.EllipticCurve
 import java.net.URI
 import java.rmi.UnexpectedException
 import java.time.{Instant, ZoneId}
@@ -1298,7 +1299,7 @@ private class CredentialServiceImpl(
         )
       preview = offerCredentialData.body.credential_preview
       claims <- CredentialService.convertAttributesToJsonClaims(preview.body.attributes)
-      sdJwtPrivateKey = SDJWTPrivateKey.fromPem(SDJWT.convertED25519PrivateKeyToPEM(jwtIssuerKeys.privateKey.getEncoded))
+      sdJwtPrivateKey = SDJWTPrivateKey.fromPem(SDJWT.convertPrivateKeyToPEM(jwtIssuerKeys.privateKey.getEncoded, EllipticCurve.ED25519.name))
       credential = SDJWT.issueCredential(sdJwtPrivateKey, claims.asJson.noSpaces)
 
       issueCredential = IssueCredential.build(
