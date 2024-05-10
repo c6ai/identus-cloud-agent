@@ -38,6 +38,7 @@ import java.rmi.UnexpectedException
 import java.time.{Instant, ZoneId}
 import java.util.UUID
 import scala.language.implicitConversions
+import org.hyperledger.identus.pollux.sdjwt
 import org.hyperledger.identus.pollux.sdjwt.*
 
 object CredentialServiceImpl {
@@ -1318,10 +1319,10 @@ private class CredentialServiceImpl(
         )
       preview = offerCredentialData.body.credential_preview
       claims <- CredentialService.convertAttributesToJsonClaims(preview.body.attributes)
-      sdJwtPrivateKey = SDJWTPrivateKey.fromPem(
+      sdJwtPrivateKey = sdjwt.IssuerPrivateKey.fromPem(
         SDJWT.convertPrivateKeyToPEM(jwtIssuerKey.privateKey.getEncoded, EllipticCurve.ED25519.name)
       )
-      credential = SDJWT.issueCredential(sdJwtPrivateKey, claims.asJson.noSpaces)
+      credential = SDJWT.issueCredential(sdJwtPrivateKey, claims.asJson.noSpaces, ???) // FIXME
 
       issueCredential = IssueCredential.build(
         fromDID = issue.from,

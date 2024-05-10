@@ -2,50 +2,90 @@ package org.hyperledger.identus.pollux.sdjwt
 
 import sd_jwt_rs.*
 
-opaque type SDJWTPublicKey = String
-object SDJWTPublicKey:
-  def fromPem(pemKey: String): SDJWTPublicKey = pemKey
-  extension (pemKey: SDJWTPublicKey)
+opaque type IssuerPublicKey = String
+object IssuerPublicKey {
+  def fromPem(pemKey: String): IssuerPublicKey = pemKey
+  extension (pemKey: IssuerPublicKey)
     def value: String = pemKey
     def pem: String = pemKey
+}
 
-opaque type SDJWTPrivateKey = String
-object SDJWTPrivateKey:
-  def fromPem(pemKey: String): SDJWTPrivateKey = pemKey
+opaque type IssuerPrivateKey = String
+object IssuerPrivateKey {
+  def fromPem(pemKey: String): IssuerPrivateKey = pemKey
   // def makeNew = {
   //   // val pr = org.hyperledger.identus.shared.crypto.Apollo.default.ed25519.generateKeyPair
   // }
-  extension (keyPem: SDJWTPrivateKey)
+  extension (keyPem: IssuerPrivateKey)
     def value: String = keyPem
     def encodingKey = new sd_jwt_rs.EncodingKeyValue(keyPem.value)
+}
 
-opaque type SDJWTCredentialJson = String
-object SDJWTCredentialJson:
-  def apply(value: String): SDJWTCredentialJson = value
-  extension (c: SDJWTCredentialJson)
+opaque type HolderPublicKey = String
+object HolderPublicKey {
+  def fromJWT(jwtString: String): HolderPublicKey = jwtString
+  extension (jwtString: HolderPublicKey)
+    def value: String = jwtString
+    def jwt: JwkValue = JwkValue.apply(jwtString)
+}
+
+opaque type HolderPrivateKey = String
+object HolderPrivateKey {
+  def fromPem(pemKey: String): HolderPrivateKey = pemKey
+  // def makeNew = {
+  //   // val pr = org.hyperledger.identus.shared.crypto.Apollo.default.ed25519.generateKeyPair
+  // }
+  extension (keyPem: HolderPrivateKey)
+    def value: String = keyPem
+    def encodingKey = new sd_jwt_rs.EncodingKeyValue(keyPem.value)
+}
+
+opaque type CredentialJson = String
+object CredentialJson {
+  def apply(value: String): CredentialJson = value
+  extension (c: CredentialJson)
     def value: String = c
     //
+}
 
-opaque type SDJWTPresentationJson = String
-object SDJWTPresentationJson:
-  def apply(value: String): SDJWTPresentationJson = value
-  extension (c: SDJWTPresentationJson)
-    def value: String = c
-    //
+opaque type PresentationJson = String
+object PresentationJson {
+  def apply(value: String): PresentationJson = value
+  extension (c: PresentationJson) def value: String = c
+}
 
 object SDJWT {
 
-  def issueCredential(key: SDJWTPrivateKey, claims: String): SDJWTCredentialJson = {
-    val issuer = new SdjwtIssuerWrapper(key.encodingKey, "ES256") // null)
+  def issueCredential(
+      issueKey: IssuerPrivateKey,
+      claims: String,
+  ): CredentialJson = issueCredential(issueKey, claims, None)
+
+  def issueCredential(
+      issueKey: IssuerPrivateKey,
+      claims: String,
+      holderKey: HolderPublicKey
+  ): CredentialJson = issueCredential(issueKey, claims, Some(holderKey))
+
+  private def issueCredential(
+      issueKey: IssuerPrivateKey,
+      claims: String,
+      holderKey: Option[HolderPublicKey]
+  ): CredentialJson = {
+    val issuer = new SdjwtIssuerWrapper(issueKey.encodingKey, "ES256") // null)
     val sdjwt = issuer.issueSdJwtAllLevel(
       claims, // user_claims
-      null, // holder_key
+      holderKey.map(_.jwt).orNull, // holder_key
       false, // add_decoy_claims
       SdjwtSerializationFormat.JSON // COMPACT // serialization_format
     )
-    SDJWTCredentialJson(sdjwt)
+    CredentialJson(sdjwt)
   }
-  def createPresentation(sdjwt: SDJWTCredentialJson, claimsToDisclose: String): SDJWTPresentationJson = {
+
+  def createPresentation(
+      sdjwt: CredentialJson,
+      claimsToDisclose: String,
+  ): PresentationJson = {
     val holder = SdjwtHolderWrapper(sdjwt.value, SdjwtSerializationFormat.JSON)
     val presentation = holder.createPresentation(
       claimsToDisclose,
@@ -54,10 +94,28 @@ object SDJWT {
       null, // holder_key
       null, // sign_alg
     )
-    SDJWTPresentationJson(presentation)
+    PresentationJson(presentation)
   }
 
-  def verifiePresentation(key: SDJWTPublicKey, presentation: SDJWTPresentationJson, claims: String) = {
+  def createPresentation(
+      sdjwt: CredentialJson,
+      claimsToDisclose: String,
+      nonce: String,
+      aud: String,
+      holderKey: HolderPrivateKey
+  ): PresentationJson = {
+    val holder = SdjwtHolderWrapper(sdjwt.value, SdjwtSerializationFormat.JSON)
+    val presentation = holder.createPresentation(
+      claimsToDisclose,
+      nonce, // nonce
+      aud, // aud
+      holderKey.encodingKey, // holder_key
+      null, // sign_alg
+    )
+    PresentationJson(presentation)
+  }
+
+  def verifyPresentation(key: IssuerPublicKey, presentation: PresentationJson, claims: String) = {
     val verifier = SdjwtVerifierWrapper(
       presentation.value, // sd_jwt_presentation
       key.pem, // public_key
@@ -69,7 +127,7 @@ object SDJWT {
     result
   }
 
-  //FIXME
+  // TODO move to apollo
   def convertPrivateKeyToPEM(encodedKey: Array[Byte], algorithm: String): String = {
     import java.util.Base64
     import java.security.KeyFactory
