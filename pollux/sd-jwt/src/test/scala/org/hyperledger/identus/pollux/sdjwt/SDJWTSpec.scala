@@ -1,10 +1,7 @@
 package org.hyperledger.identus.pollux.sdjwt
 
-import sd_jwt_rs.*
-
 import zio.*
 import zio.test.*
-import zio.test.Assertion.*
 import org.hyperledger.identus.pollux.sdjwt.*
 
 val ISSUER_KEY = IssuerPrivateKey.fromPem(
@@ -126,7 +123,6 @@ object SDJWTSpec extends ZIOSpecDefault {
         "https://verifyr.example.org",
         HOLDER_KEY
       )
-      println(presentation.value)
       val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, FAlSE_CLAIMS_PRESENTED)
       assertTrue(!ret)
     },
@@ -139,7 +135,6 @@ object SDJWTSpec extends ZIOSpecDefault {
         "https://verifyr.example.org",
         HOLDER_KEY
       )
-      println(presentation.value)
       val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, FAlSE_CLAIMS_PRESENTED)
       assertTrue(!ret)
     },

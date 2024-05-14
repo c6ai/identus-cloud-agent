@@ -1,6 +1,6 @@
 package org.hyperledger.identus.pollux.sdjwt
 
-import sd_jwt_rs.*
+import sdjwtwrapper.*
 
 opaque type IssuerPublicKey = String
 object IssuerPublicKey {
@@ -18,7 +18,7 @@ object IssuerPrivateKey {
   // }
   extension (keyPem: IssuerPrivateKey)
     def value: String = keyPem
-    def encodingKey = new sd_jwt_rs.EncodingKeyValue(keyPem.value)
+    def encodingKey = EncodingKeyValue.Companion.fromEcPem(keyPem.value)
 }
 
 opaque type HolderPublicKey = String
@@ -37,7 +37,7 @@ object HolderPrivateKey {
   // }
   extension (keyPem: HolderPrivateKey)
     def value: String = keyPem
-    def encodingKey = new sd_jwt_rs.EncodingKeyValue(keyPem.value)
+    def encodingKey = EncodingKeyValue.Companion.fromEcPem(keyPem.value)
 }
 
 opaque type CredentialJson = String
