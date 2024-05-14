@@ -18,7 +18,12 @@ object IssuerPrivateKey {
   // }
   extension (keyPem: IssuerPrivateKey)
     def value: String = keyPem
-    def encodingKey = EncodingKeyValue.Companion.fromEcPem(keyPem.value)
+    def encodingKey(algorithm: String): sdjwtwrapper.EncodingKeyValue = algorithm match {
+      case "ES256" => sdjwtwrapper.EncodingKeyValue.Companion.fromEcPem(keyPem.value)
+      case "EdDSA" => sdjwtwrapper.EncodingKeyValue.Companion.fromEdPem(keyPem.value)
+      case _       => throw new IllegalArgumentException(s"Unsupported algorithm: $algorithm")
+    }
+
 }
 
 opaque type HolderPublicKey = String
@@ -37,7 +42,11 @@ object HolderPrivateKey {
   // }
   extension (keyPem: HolderPrivateKey)
     def value: String = keyPem
-    def encodingKey = EncodingKeyValue.Companion.fromEcPem(keyPem.value)
+    def encodingKey(algorithm: String): sdjwtwrapper.EncodingKeyValue = algorithm match {
+      case "ES256" => sdjwtwrapper.EncodingKeyValue.Companion.fromEcPem(keyPem.value)
+      case "EdDSA" => sdjwtwrapper.EncodingKeyValue.Companion.fromEdPem(keyPem.value)
+      case _       => throw new IllegalArgumentException(s"Unsupported algorithm: $algorithm")
+    }
 }
 
 opaque type CredentialJson = String
@@ -59,20 +68,23 @@ object SDJWT {
   def issueCredential(
       issueKey: IssuerPrivateKey,
       claims: String,
-  ): CredentialJson = issueCredential(issueKey, claims, None)
+      signAlg: String = "ES256"
+  ): CredentialJson = issueCredential(issueKey, claims, None, signAlg)
 
   def issueCredential(
       issueKey: IssuerPrivateKey,
       claims: String,
-      holderKey: HolderPublicKey
-  ): CredentialJson = issueCredential(issueKey, claims, Some(holderKey))
+      holderKey: HolderPublicKey,
+      signAlg: String
+  ): CredentialJson = issueCredential(issueKey, claims, Some(holderKey), signAlg)
 
   private def issueCredential(
       issueKey: IssuerPrivateKey,
       claims: String,
-      holderKey: Option[HolderPublicKey]
+      holderKey: Option[HolderPublicKey],
+      signAlg: String
   ): CredentialJson = {
-    val issuer = new SdjwtIssuerWrapper(issueKey.encodingKey, "ES256") // null)
+    val issuer = new SdjwtIssuerWrapper(issueKey.encodingKey(signAlg), signAlg) // null)
     val sdjwt = issuer.issueSdJwtAllLevel(
       claims, // user_claims
       holderKey.map(_.jwt).orNull, // holder_key
@@ -109,7 +121,7 @@ object SDJWT {
       claimsToDisclose,
       nonce, // nonce
       aud, // aud
-      holderKey.encodingKey, // holder_key
+      holderKey.encodingKey("ES256"), // holder_key
       null, // sign_alg
     )
     PresentationJson(presentation)
@@ -128,18 +140,17 @@ object SDJWT {
   }
 
   // TODO move to apollo
-  def convertPrivateKeyToPEM(encodedKey: Array[Byte], algorithm: String): String = {
+
+  def privateKeyToPem(encodedPrivateKey: Array[Byte]): String = {
     import java.util.Base64
-    import java.security.KeyFactory
-    import java.security.spec.PKCS8EncodedKeySpec
-    import java.security.PrivateKey
+    val base64Encoded = Base64.getEncoder.encodeToString(encodedPrivateKey)
+    val pemHeader = "-----BEGIN PRIVATE KEY-----\n"
+    val pemFooter = "\n-----END PRIVATE KEY-----"
+    val pemBody = base64Encoded.grouped(64).mkString("\n") // Split into lines of 64 characters
+    println("******************************************************************************")
+    println(pemHeader + pemBody + pemFooter)
+    println("******************************************************************************")
 
-    val keySpec = new PKCS8EncodedKeySpec(encodedKey)
-    val keyFactory = KeyFactory.getInstance(algorithm) // Use the passed algorithm
-    val privateKey: PrivateKey = keyFactory.generatePrivate(keySpec)
-
-    val encoded = Base64.getMimeEncoder.encodeToString(privateKey.getEncoded)
-    val pemKey = s"-----BEGIN PRIVATE KEY-----\n${encoded.grouped(64).mkString("\n")}\n-----END PRIVATE KEY-----"
-    pemKey
+    pemHeader + pemBody + pemFooter
   }
 }

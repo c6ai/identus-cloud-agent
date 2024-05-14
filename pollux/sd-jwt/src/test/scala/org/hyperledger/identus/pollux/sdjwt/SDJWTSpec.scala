@@ -3,6 +3,10 @@ package org.hyperledger.identus.pollux.sdjwt
 import zio.*
 import zio.test.*
 import org.hyperledger.identus.pollux.sdjwt.*
+import org.hyperledger.identus.shared.crypto.*
+
+import java.security.KeyPairGenerator
+import java.util.Base64
 
 val ISSUER_KEY = IssuerPrivateKey.fromPem(
   """-----BEGIN PRIVATE KEY-----
@@ -11,6 +15,11 @@ val ISSUER_KEY = IssuerPrivateKey.fromPem(
     |X1KWpmlVv+421F7+c1sLqGk4HUuoVeN8iOoAcE547pJhUEJyf5Asc6pP
     |-----END PRIVATE KEY-----
     |""".stripMargin
+)
+val ISSUER_KEY1 = IssuerPrivateKey.fromPem(
+  """-----BEGIN PRIVATE KEY-----
+    |kh0+W08hda6NpaytvEeyGdwjPwgJOfXmihEcAvztt5c=
+    |-----END PRIVATE KEY-----""".stripMargin
 )
 
 val ISSUER_KEY_PUBLIC = IssuerPublicKey.fromPem(
@@ -81,7 +90,7 @@ object SDJWTSpec extends ZIOSpecDefault {
 
   override def spec = suite("SDJWTRawSpec")(
     test("issue credential") {
-      val credential = SDJWT.issueCredential(ISSUER_KEY, CLAIMS, HOLDER_KEY_JWK_PUBLIC)
+      val credential = SDJWT.issueCredential(ISSUER_KEY, CLAIMS, HOLDER_KEY_JWK_PUBLIC, "ES256")
       assertTrue(!credential.value.isEmpty())
     },
     test("make presentation") {
@@ -123,6 +132,7 @@ object SDJWTSpec extends ZIOSpecDefault {
         "https://verifyr.example.org",
         HOLDER_KEY
       )
+      println(presentation.value)
       val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, FAlSE_CLAIMS_PRESENTED)
       assertTrue(!ret)
     },
@@ -135,8 +145,26 @@ object SDJWTSpec extends ZIOSpecDefault {
         "https://verifyr.example.org",
         HOLDER_KEY
       )
+      println(presentation.value)
       val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, FAlSE_CLAIMS_PRESENTED)
       assertTrue(!ret)
+    },
+    test("issue credential with generated") {
+//      val ed25519KeyPair = KmpEd25519KeyOps.generateKeyPair
+//      val privateKey = ed25519KeyPair.privateKey.getEncoded  // not working
+
+      val keyPairGenerator = KeyPairGenerator.getInstance("Ed25519")
+      val keyPair = keyPairGenerator.generateKeyPair()
+      val privateKey = keyPair.getPrivate // works
+
+      val keyPemFormat = SDJWT.privateKeyToPem(privateKey.getEncoded)
+      val ISSUER_KEY444 = IssuerPrivateKey.fromPem(keyPemFormat)
+      val credential = SDJWT.issueCredential(ISSUER_KEY444, CLAIMS, HOLDER_KEY_JWK_PUBLIC, "EdDSA")
+      println("**********************")
+      println(credential.value)
+      println("**********************")
+
+      assertTrue(!credential.value.isEmpty())
     },
   )
 
