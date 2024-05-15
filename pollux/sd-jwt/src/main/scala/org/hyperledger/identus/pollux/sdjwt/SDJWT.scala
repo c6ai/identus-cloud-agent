@@ -4,6 +4,8 @@ import sdjwtwrapper.*
 import org.hyperledger.identus.shared.crypto.*
 import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.util.PrivateKeyInfoFactory
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.crypto.util.SubjectPublicKeyInfoFactory
 
 // TODO move to apollo
 private[sdjwt] object Utils {
@@ -16,25 +18,64 @@ private[sdjwt] object Utils {
     val pemBody = base64Encoded.grouped(64).mkString("\n") // Split into lines of 64 characters
     pemHeader + "\n" + pemBody + "\n" + pemFooter
   }
+
+  def publicKeyToPem(encodedPublicKey: Array[Byte]): String = {
+    import java.util.Base64
+    val base64Encoded = Base64.getEncoder.encodeToString(encodedPublicKey)
+    val pemHeader = "-----BEGIN PUBLIC KEY-----"
+    val pemFooter = "-----END PUBLIC KEY-----"
+    val pemBody = base64Encoded.grouped(64).mkString("\n") // Split into lines of 64 characters
+    val aux = pemHeader + "\n" + pemBody + "\n" + pemFooter
+    println("###")
+    println(aux)
+    println("###")
+    aux
+  }
 }
 
 opaque type IssuerPublicKey = String
 object IssuerPublicKey {
-  def fromPem(pemKey: String): IssuerPublicKey = pemKey
+  def fromPem(keyPem: String): IssuerPublicKey = keyPem
+
+  def apply(key: Ed25519PublicKey): IssuerPublicKey = {
+    val publicKeyParameters = new Ed25519PublicKeyParameters(key.getEncoded, 0)
+    val publicKeyInfo = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(publicKeyParameters)
+    val pkcs8Bytes = publicKeyInfo.getEncoded()
+    val data = Utils.publicKeyToPem(pkcs8Bytes)
+    fromPem(data)
+  }
   extension (pemKey: IssuerPublicKey)
     def value: String = pemKey
     def pem: String = pemKey
 }
 
-opaque type IssuerPrivateKey = EncodingKeyValue
+// Note about signAlg supported in json web token 9.2.0
+// HS256 // HMAC using SHA-256
+// HS384 // HMAC using SHA-384
+// HS512 // HMAC using SHA-512
+// ES256 // ECDSA using SHA-256
+// ES384 // ECDSA using SHA-384
+// RS256 // RSASSA-PKCS1-v1_5 using SHA-256
+// RS384 // RSASSA-PKCS1-v1_5 using SHA-384
+// RS512 // RSASSA-PKCS1-v1_5 using SHA-512
+// PS256 // RSASSA-PSS using SHA-256
+// PS384 // RSASSA-PSS using SHA-384
+// PS512 // RSASSA-PSS using SHA-512
+// EdDSA // Edwards-curve Digital Signature Algorithm (EdDSA)
+
+case class IssuerPrivateKey(value: EncodingKeyValue, signAlg: String)
 object IssuerPrivateKey {
-  def fromEcPem(keyPem: String): IssuerPrivateKey = EncodingKeyValue.Companion.fromEcPem(keyPem)
-  def fromEdPem(keyPem: String): IssuerPrivateKey = EncodingKeyValue.Companion.fromEdPem(keyPem)
+
+  def fromEcPem(keyPem: String): IssuerPrivateKey =
+    IssuerPrivateKey(EncodingKeyValue.Companion.fromEcPem(keyPem), "ES256")
+  def fromEdPem(keyPem: String): IssuerPrivateKey =
+    IssuerPrivateKey(EncodingKeyValue.Companion.fromEdPem(keyPem), "EdDSA")
   def apply(key: Ed25519PrivateKey): IssuerPrivateKey = {
     val privateKeyParameters = new Ed25519PrivateKeyParameters(key.getEncoded, 0)
     val privateKeyInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(privateKeyParameters)
     val pkcs8Bytes = privateKeyInfo.getEncoded()
-    EncodingKeyValue.Companion.fromEdPem(Utils.privateKeyToPem(pkcs8Bytes))
+    val data = Utils.privateKeyToPem(pkcs8Bytes)
+    fromEdPem(data)
   }
   // def apply(key: X25519PrivateKey): IssuerPrivateKey = {
   //   val privateKeyParameters = new X25519PrivateKeyParameters(key.getEncoded, 0)
@@ -42,12 +83,6 @@ object IssuerPrivateKey {
   //   val pkcs8Bytes = privateKeyInfo.getEncoded()
   //   EncodingKeyValue.Companion.fromEdPem(Utils.privateKeyToPem(pkcs8Bytes))
   // }
-
-  // def makeNew =
-  extension (key: IssuerPrivateKey) {
-    def value: EncodingKeyValue = key
-  }
-
 }
 
 opaque type HolderPublicKey = String
@@ -58,22 +93,26 @@ object HolderPublicKey {
     def jwt: JwkValue = JwkValue.apply(jwtString)
 }
 
-opaque type HolderPrivateKey = EncodingKeyValue
+case class HolderPrivateKey(value: EncodingKeyValue, signAlg: String)
 object HolderPrivateKey {
-  def fromEcPem(keyPem: String): HolderPrivateKey = EncodingKeyValue.Companion.fromEcPem(keyPem)
-  def fromEdPem(keyPem: String): HolderPrivateKey = EncodingKeyValue.Companion.fromEdPem(keyPem)
+
+  def fromEcPem(keyPem: String): HolderPrivateKey =
+    HolderPrivateKey(EncodingKeyValue.Companion.fromEcPem(keyPem), "ES256")
+  def fromEdPem(keyPem: String): HolderPrivateKey =
+    HolderPrivateKey(EncodingKeyValue.Companion.fromEdPem(keyPem), "EdDSA")
   def apply(key: Ed25519PrivateKey): HolderPrivateKey = {
     val privateKeyParameters = new Ed25519PrivateKeyParameters(key.getEncoded, 0)
     val privateKeyInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(privateKeyParameters)
     val pkcs8Bytes = privateKeyInfo.getEncoded()
-    EncodingKeyValue.Companion.fromEdPem(Utils.privateKeyToPem(pkcs8Bytes))
+    val data = Utils.privateKeyToPem(pkcs8Bytes)
+    fromEdPem(data)
   }
-  // def makeNew = {
-  //   // val pr = org.hyperledger.identus.shared.crypto.Apollo.default.ed25519.generateKeyPair
+  // def apply(key: X25519PrivateKey): HolderPrivateKey = {
+  //   val privateKeyParameters = new X25519PrivateKeyParameters(key.getEncoded, 0)
+  //   val privateKeyInfo = PrivateKeyInfoFactory.createPrivateKeyInfo(privateKeyParameters)
+  //   val pkcs8Bytes = privateKeyInfo.getEncoded()
+  //   EncodingKeyValue.Companion.fromEdPem(Utils.privateKeyToPem(pkcs8Bytes))
   // }
-  extension (key: HolderPrivateKey) {
-    def value: EncodingKeyValue = key
-  }
 }
 
 opaque type CredentialJson = String
@@ -95,23 +134,20 @@ object SDJWT {
   def issueCredential(
       issueKey: IssuerPrivateKey,
       claims: String,
-      signAlg: String = "ES256"
-  ): CredentialJson = issueCredential(issueKey, claims, None, signAlg)
+  ): CredentialJson = issueCredential(issueKey, claims, None)
 
   def issueCredential(
       issueKey: IssuerPrivateKey,
       claims: String,
       holderKey: HolderPublicKey,
-      signAlg: String
-  ): CredentialJson = issueCredential(issueKey, claims, Some(holderKey), signAlg)
+  ): CredentialJson = issueCredential(issueKey, claims, Some(holderKey))
 
   private def issueCredential(
       issueKey: IssuerPrivateKey,
       claims: String,
-      holderKey: Option[HolderPublicKey],
-      signAlg: String
+      holderKey: Option[HolderPublicKey]
   ): CredentialJson = {
-    val issuer = new SdjwtIssuerWrapper(issueKey.value, signAlg) // null)
+    val issuer = new SdjwtIssuerWrapper(issueKey.value, issueKey.signAlg) // null)
     val sdjwt = issuer.issueSdJwtAllLevel(
       claims, // user_claims
       holderKey.map(_.jwt).orNull, // holder_key
@@ -124,6 +160,7 @@ object SDJWT {
   def createPresentation(
       sdjwt: CredentialJson,
       claimsToDisclose: String,
+      signAlg: String // FIXME
   ): PresentationJson = {
     val holder = SdjwtHolderWrapper(sdjwt.value, SdjwtSerializationFormat.JSON)
     val presentation = holder.createPresentation(
@@ -131,7 +168,7 @@ object SDJWT {
       null, // nonce
       null, // aud
       null, // holder_key
-      null, // sign_alg
+      signAlg, // sign_alg
     )
     PresentationJson(presentation)
   }

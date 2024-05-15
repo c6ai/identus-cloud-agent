@@ -102,24 +102,27 @@ object SDJWTSpec extends ZIOSpecDefault {
 
   override def spec = suite("SDJWTRawSpec")(
     test("issue credential") {
-      val credential = SDJWT.issueCredential(ISSUER_KEY, CLAIMS, HOLDER_KEY_JWK_PUBLIC, "ES256")
+      val credential = SDJWT.issueCredential(ISSUER_KEY, CLAIMS, HOLDER_KEY_JWK_PUBLIC)
       assertTrue(!credential.value.isEmpty())
     },
     test("make presentation") {
       val credential = SDJWT.issueCredential(ISSUER_KEY, CLAIMS)
-      val presentation = SDJWT.createPresentation(credential, CLAIMS_PRESENTED)
+      val fixme = ISSUER_KEY.signAlg
+      val presentation = SDJWT.createPresentation(credential, CLAIMS_PRESENTED, fixme)
 
       assertTrue(!presentation.value.isEmpty())
     },
     test("verify presentation") {
       val credential = SDJWT.issueCredential(ISSUER_KEY, CLAIMS)
-      val presentation = SDJWT.createPresentation(credential, CLAIMS_PRESENTED)
+      val fixme = ISSUER_KEY.signAlg
+      val presentation = SDJWT.createPresentation(credential, CLAIMS_PRESENTED, fixme)
       val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, CLAIMS_PRESENTED)
       assertTrue(ret)
     },
     test("fail to verify false claimes presentation") {
       val credential = SDJWT.issueCredential(ISSUER_KEY, CLAIMS)
-      val presentation = SDJWT.createPresentation(credential, CLAIMS_PRESENTED)
+      val fixme = ISSUER_KEY.signAlg
+      val presentation = SDJWT.createPresentation(credential, CLAIMS_PRESENTED, fixme)
       val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, FAlSE_CLAIMS_PRESENTED)
       assertTrue(!ret)
     },
@@ -144,8 +147,8 @@ object SDJWTSpec extends ZIOSpecDefault {
         "https://verifyr.example.org",
         HOLDER_KEY
       )
-      val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, FAlSE_CLAIMS_PRESENTED)
-      assertTrue(!ret)
+      val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, CLAIMS_PRESENTED)
+      assertTrue(ret)
     },
     test("fail to verify presentation with holder binding") {
       val credential = SDJWT.issueCredential(ISSUER_KEY, CLAIMS)
@@ -162,33 +165,51 @@ object SDJWTSpec extends ZIOSpecDefault {
     // KEYs
     test("IssuerPrivateKey from a key type ED25519") {
       val ed25519KeyPair = KmpEd25519KeyOps.generateKeyPair
-      val privateKey = ed25519KeyPair.privateKey // not working
+      val privateKey = ed25519KeyPair.privateKey
       IssuerPrivateKey(privateKey) // doesn't throw exceptions
       assertTrue(true)
     },
     // test("IssuerPrivateKey from a key type X25519") {
     //   // X25519 uses Edwards Digital Signature Algorithm
     //   val x25519KeyPair = KmpX25519KeyOps.generateKeyPair
-    //   val privateKey = x25519KeyPair.privateKey // not working
+    //   val privateKey = x25519KeyPair.privateKey
     //   IssuerPrivateKey(privateKey) // doesn't throw exceptions
     //   assertTrue(true)
     // }
-    test("Flow with key type ED25519") {
+    test("Flow with key type ED25519 no binding") {
       val ed25519KeyPair = KmpEd25519KeyOps.generateKeyPair
-      val privateKey = ed25519KeyPair.privateKey // not working
-      val issuerKey = IssuerPrivateKey(privateKey) // doesn't throw exceptions
+      val issuerKey = IssuerPrivateKey(ed25519KeyPair.privateKey) // doesn't throw exceptions
+      val issuerPublicKey = IssuerPublicKey(ed25519KeyPair.publicKey) // doesn't throw exceptions
 
       val credential = SDJWT.issueCredential(issuerKey, CLAIMS)
       val presentation = SDJWT.createPresentation(
         credential,
         CLAIMS_PRESENTED,
-        "nonce123456789",
-        "https://verifyr.example.org",
-        HOLDER_KEY
+        issuerKey.signAlg // TODO signAlg should be metadata
       )
-      val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, FAlSE_CLAIMS_PRESENTED)
-      assertTrue(!ret)
+      val ret = SDJWT.verifyPresentation(issuerPublicKey, presentation, CLAIMS_PRESENTED)
+      assertTrue(ret)
     },
+    // test("Flow with key type ED25519 with binding") {
+    //   val ed25519KeyPair = KmpEd25519KeyOps.generateKeyPair
+    //   val privateKey = ed25519KeyPair.privateKey
+    //   val issuerKey = IssuerPrivateKey(privateKey) // doesn't throw exceptions
+
+    //   val holderEd25519KeyPair = KmpEd25519KeyOps.generateKeyPair
+    //   val holderPrivateKey = holderEd25519KeyPair.privateKey
+    //   val holderKey = HolderPrivateKey(holderPrivateKey) // doesn't throw exceptions
+
+    //   val credential = SDJWT.issueCredential(issuerKey, CLAIMS)
+    //   val presentation = SDJWT.createPresentation(
+    //     credential,
+    //     CLAIMS_PRESENTED,
+    //     "nonce123456789",
+    //     "https://verifyr.example.org",
+    //     holderKey
+    //   )
+    //   val ret = SDJWT.verifyPresentation(issuerPublicKey, presentation, CLAIMS_PRESENTED)
+    //   assertTrue(ret)
+    // },
   )
 
 }
