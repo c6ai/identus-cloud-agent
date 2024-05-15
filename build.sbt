@@ -785,7 +785,7 @@ lazy val polluxSDJWT = project
   .settings(
     name := "pollux-sd-jwt",
     resolvers += Resolver.mavenLocal, // TODO REMOVE
-    libraryDependencies += "io.iohk" % "sd-jwt-kmp" % "1.0-SNAPSHOT",
+    libraryDependencies += "io.iohk" % "sd-jwt-kmp-jvm" % "1.0-SNAPSHOT",
     // libraryDependencies ++= Seq(D.zio, D.zioTest)
   )
   .dependsOn(sharedCrypto)

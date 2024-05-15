@@ -5,10 +5,12 @@ import zio.test.*
 import org.hyperledger.identus.pollux.sdjwt.*
 import org.hyperledger.identus.shared.crypto.*
 
-import java.security.KeyPairGenerator
-import java.util.Base64
+import org.bouncycastle.crypto.generators.Ed25519KeyPairGenerator
+import org.bouncycastle.crypto.params.Ed25519KeyGenerationParameters
+import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
+import java.security.SecureRandom
 
-val ISSUER_KEY = IssuerPrivateKey.fromPem(
+def ISSUER_KEY = IssuerPrivateKey.fromEcPem(
   """-----BEGIN PRIVATE KEY-----
     |MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgUr2bNKuBPOrAaxsR
     |nbSH6hIhmNTxSGXshDSUD1a1y7ihRANCAARvbx3gzBkyPDz7TQIbjF+ef1IsxUwz
@@ -16,13 +18,13 @@ val ISSUER_KEY = IssuerPrivateKey.fromPem(
     |-----END PRIVATE KEY-----
     |""".stripMargin
 )
-val ISSUER_KEY1 = IssuerPrivateKey.fromPem(
+def ISSUER_KEY1 = IssuerPrivateKey.fromEcPem(
   """-----BEGIN PRIVATE KEY-----
     |kh0+W08hda6NpaytvEeyGdwjPwgJOfXmihEcAvztt5c=
     |-----END PRIVATE KEY-----""".stripMargin
 )
 
-val ISSUER_KEY_PUBLIC = IssuerPublicKey.fromPem(
+def ISSUER_KEY_PUBLIC = IssuerPublicKey.fromPem(
   """-----BEGIN PUBLIC KEY-----
     |MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEb28d4MwZMjw8+00CG4xfnn9SLMVM
     |M19SlqZpVb/uNtRe/nNbC6hpOB1LqFXjfIjqAHBOeO6SYVBCcn+QLHOqTw==
@@ -30,7 +32,7 @@ val ISSUER_KEY_PUBLIC = IssuerPublicKey.fromPem(
     |""".stripMargin
 )
 
-val HOLDER_KEY = HolderPrivateKey.fromPem(
+def HOLDER_KEY = HolderPrivateKey.fromEcPem(
   """-----BEGIN PRIVATE KEY-----
     |MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQg5K5SCos8zf9zRemG
     |GUl6yfok+/NiiryNZsvANWMhF+KhRANCAARMIARHX1m+7c4cXiPhbi99JWgcg/Ug
@@ -39,7 +41,7 @@ val HOLDER_KEY = HolderPrivateKey.fromPem(
     |""".stripMargin
 )
 
-val HOLDER_KEY_JWK_PUBLIC = HolderPublicKey.fromJWT(
+def HOLDER_KEY_JWK_PUBLIC = HolderPublicKey.fromJWT(
   """{
     |  "kty": "EC",
     |  "crv": "P-256",
@@ -48,7 +50,7 @@ val HOLDER_KEY_JWK_PUBLIC = HolderPublicKey.fromJWT(
     |}""".stripMargin
 )
 
-val CLAIMS =
+def CLAIMS =
   """{
     |  "sub": "6c5c0a49-b589-431d-bae7-219122a9ec2c",
     |  "iss": "https://example.com/issuer",
@@ -62,7 +64,7 @@ val CLAIMS =
     |  }
     |}""".stripMargin
 
-val CLAIMS_PRESENTED =
+def CLAIMS_PRESENTED =
   """{
     |  "sub": "6c5c0a49-b589-431d-bae7-219122a9ec2c",
     |  "iss": "https://example.com/issuer",
@@ -74,7 +76,7 @@ val CLAIMS_PRESENTED =
     |  }
     |}""".stripMargin
 
-val FAlSE_CLAIMS_PRESENTED =
+def FAlSE_CLAIMS_PRESENTED =
   """{
     |  "sub": "6c5c0a49-b589-431d-bae7-219122a9ec2c",
     |  "iss": "https://example.com/issuer",
@@ -87,6 +89,16 @@ val FAlSE_CLAIMS_PRESENTED =
     |}""".stripMargin
 
 object SDJWTSpec extends ZIOSpecDefault {
+
+  def ttt = {
+    val generator = Ed25519KeyPairGenerator()
+    generator.init(Ed25519KeyGenerationParameters(SecureRandom()))
+    val pair = generator.generateKeyPair()
+
+    val privateKey = (pair.getPrivate().asInstanceOf[Ed25519PrivateKeyParameters])
+    // publicKey = KMMEdPublicKey((pair.public as Ed25519PublicKeyParameters).encoded)
+    privateKey
+  }
 
   override def spec = suite("SDJWTRawSpec")(
     test("issue credential") {
@@ -132,7 +144,6 @@ object SDJWTSpec extends ZIOSpecDefault {
         "https://verifyr.example.org",
         HOLDER_KEY
       )
-      println(presentation.value)
       val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, FAlSE_CLAIMS_PRESENTED)
       assertTrue(!ret)
     },
@@ -145,26 +156,38 @@ object SDJWTSpec extends ZIOSpecDefault {
         "https://verifyr.example.org",
         HOLDER_KEY
       )
-      println(presentation.value)
       val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, FAlSE_CLAIMS_PRESENTED)
       assertTrue(!ret)
     },
-    test("issue credential with generated") {
-//      val ed25519KeyPair = KmpEd25519KeyOps.generateKeyPair
-//      val privateKey = ed25519KeyPair.privateKey.getEncoded  // not working
+    // KEYs
+    test("IssuerPrivateKey from a key type ED25519") {
+      val ed25519KeyPair = KmpEd25519KeyOps.generateKeyPair
+      val privateKey = ed25519KeyPair.privateKey // not working
+      IssuerPrivateKey(privateKey) // doesn't throw exceptions
+      assertTrue(true)
+    },
+    // test("IssuerPrivateKey from a key type X25519") {
+    //   // X25519 uses Edwards Digital Signature Algorithm
+    //   val x25519KeyPair = KmpX25519KeyOps.generateKeyPair
+    //   val privateKey = x25519KeyPair.privateKey // not working
+    //   IssuerPrivateKey(privateKey) // doesn't throw exceptions
+    //   assertTrue(true)
+    // }
+    test("Flow with key type ED25519") {
+      val ed25519KeyPair = KmpEd25519KeyOps.generateKeyPair
+      val privateKey = ed25519KeyPair.privateKey // not working
+      val issuerKey = IssuerPrivateKey(privateKey) // doesn't throw exceptions
 
-      val keyPairGenerator = KeyPairGenerator.getInstance("Ed25519")
-      val keyPair = keyPairGenerator.generateKeyPair()
-      val privateKey = keyPair.getPrivate // works
-
-      val keyPemFormat = SDJWT.privateKeyToPem(privateKey.getEncoded)
-      val ISSUER_KEY444 = IssuerPrivateKey.fromPem(keyPemFormat)
-      val credential = SDJWT.issueCredential(ISSUER_KEY444, CLAIMS, HOLDER_KEY_JWK_PUBLIC, "EdDSA")
-      println("**********************")
-      println(credential.value)
-      println("**********************")
-
-      assertTrue(!credential.value.isEmpty())
+      val credential = SDJWT.issueCredential(issuerKey, CLAIMS)
+      val presentation = SDJWT.createPresentation(
+        credential,
+        CLAIMS_PRESENTED,
+        "nonce123456789",
+        "https://verifyr.example.org",
+        HOLDER_KEY
+      )
+      val ret = SDJWT.verifyPresentation(ISSUER_KEY_PUBLIC, presentation, FAlSE_CLAIMS_PRESENTED)
+      assertTrue(!ret)
     },
   )
 
