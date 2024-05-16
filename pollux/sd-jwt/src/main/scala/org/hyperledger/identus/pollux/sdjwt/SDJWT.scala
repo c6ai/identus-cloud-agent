@@ -25,11 +25,7 @@ private[sdjwt] object Utils {
     val pemHeader = "-----BEGIN PUBLIC KEY-----"
     val pemFooter = "-----END PUBLIC KEY-----"
     val pemBody = base64Encoded.grouped(64).mkString("\n") // Split into lines of 64 characters
-    val aux = pemHeader + "\n" + pemBody + "\n" + pemFooter
-    println("###")
-    println(aux)
-    println("###")
-    aux
+    pemHeader + "\n" + pemBody + "\n" + pemFooter
   }
 }
 
