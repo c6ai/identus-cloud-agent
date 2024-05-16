@@ -84,6 +84,10 @@ object IssuerPrivateKey {
 opaque type HolderPublicKey = String
 object HolderPublicKey {
   def fromJWT(jwtString: String): HolderPublicKey = jwtString
+  def apply(key: Ed25519PublicKey) = {
+    val x = java.util.Base64.getUrlEncoder.withoutPadding().encodeToString(key.getEncoded)
+    HolderPublicKey.fromJWT(s"""{"kty":"OKP","crv":"Ed25519","x":"$x"}""")
+  }
   extension (jwtString: HolderPublicKey)
     def value: String = jwtString
     def jwt: JwkValue = JwkValue.apply(jwtString)
@@ -169,6 +173,16 @@ object SDJWT {
     PresentationJson(presentation)
   }
 
+  /** Create a presentation with challenge
+    *
+    * @param sdjwt
+    * @param claimsToDisclose
+    * @param nonce
+    * @param aud
+    * @param holderKey
+    * @return
+    *   A presentation
+    */
   def createPresentation(
       sdjwt: CredentialJson,
       claimsToDisclose: String,
@@ -182,7 +196,7 @@ object SDJWT {
       nonce, // nonce
       aud, // aud
       holderKey.value, // encodingKey("ES256"), // holder_key
-      null, // sign_alg
+      holderKey.signAlg, // null, // sign_alg
     )
     PresentationJson(presentation)
   }
@@ -193,6 +207,36 @@ object SDJWT {
       key.pem, // public_key
       null, // expected_aud
       null, // expected_nonce
+      SdjwtSerializationFormat.JSON // serialization_format
+    )
+    val result: Boolean = verifier.verify(claims)
+    result
+  }
+
+  /** Verify Presentation with challenge
+    *
+    * @param key
+    * @param presentation
+    * @param claims
+    * @param expectedNonce
+    *   the presentation challenge
+    * @param expectedAud
+    * @return
+    *   the result of the verification
+    */
+  def verifyPresentation(
+      key: IssuerPublicKey,
+      presentation: PresentationJson,
+      claims: String,
+      expectedNonce: String,
+      expectedAud: String,
+      // holderKey: HolderPrivateKey
+  ) = {
+    val verifier = SdjwtVerifierWrapper(
+      presentation.value, // sd_jwt_presentation
+      key.pem, // public_key
+      expectedAud, // expected_aud
+      expectedNonce, // expected_nonce
       SdjwtSerializationFormat.JSON // serialization_format
     )
     val result: Boolean = verifier.verify(claims)
