@@ -6,6 +6,10 @@ import org.bouncycastle.crypto.params.Ed25519PrivateKeyParameters
 import org.bouncycastle.crypto.util.PrivateKeyInfoFactory
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
 import org.bouncycastle.crypto.util.SubjectPublicKeyInfoFactory
+import scala.util.Try
+import scala.util.Failure
+import scala.util.Success
+import org.bouncycastle.cert.path.CertPathValidationResult
 
 // TODO move to apollo
 private[sdjwt] object Utils {
@@ -160,7 +164,7 @@ object SDJWT {
   def createPresentation(
       sdjwt: CredentialJson,
       claimsToDisclose: String,
-      signAlg: String // FIXME
+      // signAlg: String // FIXME
   ): PresentationJson = {
     val holder = SdjwtHolderWrapper(sdjwt.value, SdjwtSerializationFormat.JSON)
     val presentation = holder.createPresentation(
@@ -168,7 +172,7 @@ object SDJWT {
       null, // nonce
       null, // aud
       null, // holder_key
-      signAlg, // sign_alg
+      null, // signAlg, // sign_alg
     )
     PresentationJson(presentation)
   }
@@ -201,16 +205,34 @@ object SDJWT {
     PresentationJson(presentation)
   }
 
-  def verifyPresentation(key: IssuerPublicKey, presentation: PresentationJson, claims: String) = {
-    val verifier = SdjwtVerifierWrapper(
-      presentation.value, // sd_jwt_presentation
-      key.pem, // public_key
-      null, // expected_aud
-      null, // expected_nonce
-      SdjwtSerializationFormat.JSON // serialization_format
-    )
-    val result: Boolean = verifier.verify(claims)
-    result
+  sealed trait ValidationResult
+  case object Valid extends ValidationResult
+  sealed trait Invalid extends ValidationResult
+  case object InvalidSignature extends Invalid { def error = "Fail due to invalid input: InvalidSignature" }
+  case object InvalidClaims extends Invalid { def error = "Fail to Veridy the claims" }
+  case class InvalidError(error: String) extends Invalid
+
+  def verifyPresentation(
+      key: IssuerPublicKey,
+      presentation: PresentationJson,
+      claims: String
+  ): ValidationResult = {
+    Try {
+      val verifier = SdjwtVerifierWrapper(
+        presentation.value, // sd_jwt_presentation
+        key.pem, // public_key
+        null, // expected_aud
+        null, // expected_nonce
+        SdjwtSerializationFormat.JSON // serialization_format
+      )
+      verifier.verify(claims)
+    } match {
+      case Failure(ex: SdjwtException.Unspecified) if ex.getMessage() == "invalid input: InvalidSignature" =>
+        InvalidSignature
+      case Failure(ex)    => InvalidError(ex.getMessage())
+      case Success(true)  => Valid
+      case Success(false) => InvalidClaims
+    }
   }
 
   /** Verify Presentation with challenge
@@ -231,15 +253,21 @@ object SDJWT {
       expectedNonce: String,
       expectedAud: String,
       // holderKey: HolderPrivateKey
-  ) = {
-    val verifier = SdjwtVerifierWrapper(
-      presentation.value, // sd_jwt_presentation
-      key.pem, // public_key
-      expectedAud, // expected_aud
-      expectedNonce, // expected_nonce
-      SdjwtSerializationFormat.JSON // serialization_format
-    )
-    val result: Boolean = verifier.verify(claims)
-    result
+  ): ValidationResult = {
+    Try {
+      val verifier = SdjwtVerifierWrapper(
+        presentation.value, // sd_jwt_presentation
+        key.pem, // public_key
+        expectedAud, // expected_aud
+        expectedNonce, // expected_nonce
+        SdjwtSerializationFormat.JSON // serialization_format
+      )
+      verifier.verify(claims)
+    } match {
+      case Failure(ex: SdjwtException.Unspecified) if ex.getMessage() == "invalid input: InvalidSignature" =>
+        InvalidSignature
+      case Failure(ex)           => InvalidError(ex.getMessage())
+      case Success(presentation) => Valid
+    }
   }
 }
