@@ -101,6 +101,7 @@ object RequestPresentationInput {
           validator = Validator.enumeration(
             List(
               Some("JWT"),
+              Some("vc+sd-jwt"),
               Some("AnonCreds")
             )
           )

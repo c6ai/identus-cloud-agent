@@ -1,5 +1,6 @@
 package org.hyperledger.identus.pollux.core.service
 
+import com.nimbusds.jose.jwk.OctetKeyPair
 import io.circe.Json
 import io.circe.syntax.*
 import org.hyperledger.identus.agent.walletapi.model.{ManagedDIDState, PublicationState}
@@ -32,6 +33,7 @@ import org.hyperledger.identus.shared.utils.aspects.CustomMetricsAspect
 import zio.*
 import zio.prelude.ZValidation
 import org.hyperledger.identus.castor.core.model.did.EllipticCurve
+
 import java.net.URI
 import java.rmi.UnexpectedException
 import java.time.{Instant, ZoneId}
@@ -39,6 +41,7 @@ import java.util.UUID
 import scala.language.implicitConversions
 import org.hyperledger.identus.pollux.sdjwt
 import org.hyperledger.identus.pollux.sdjwt.*
+import org.hyperledger.identus.shared.crypto.{Ed25519KeyPair, Ed25519PublicKey}
 
 object CredentialServiceImpl {
   val layer: URLayer[
@@ -458,6 +461,17 @@ private class CredentialServiceImpl(
               s"${record.id}_issuance_flow_holder_req_pending_to_generated"
             )
           } yield count
+        case (CredentialFormat.SDJWT, Some(subjectId)) =>
+          for {
+            _ <- ZIO
+              .fromEither(PrismDID.fromString(subjectId))
+              .mapError(_ => CredentialServiceError.UnsupportedDidFormat(subjectId))
+            count <- credentialRepository
+              .updateWithSubjectId(recordId, subjectId, ProtocolState.RequestPending)
+              .mapError(RepositoryError.apply) @@ CustomMetricsAspect.startRecordingTime(
+              s"${record.id}_issuance_flow_holder_req_pending_to_generated"
+            )
+          } yield count
         case (CredentialFormat.AnonCreds, None) =>
           credentialRepository
             .updateCredentialRecordProtocolState(recordId, ProtocolState.OfferReceived, ProtocolState.RequestPending)
@@ -548,13 +562,12 @@ private class CredentialServiceImpl(
       )
     } yield jwtIssuer
   }
-  private[this] def getSDJwtIssuerKeys(
+
+  private[this] def getEd25519SigningKeyPair(
       jwtIssuerDID: PrismDID,
       verificationRelationship: VerificationRelationship
   ) = {
-    import org.hyperledger.identus.shared.crypto.Ed25519KeyPair
     for {
-      // Automatically infer keyId to use by resolving DID and choose the corresponding VerificationRelationship
       issuingKeyId <- didService
         .resolveDID(jwtIssuerDID)
         .mapError(e => UnexpectedError(s"Error occured while resolving Issuing DID during VC creation: ${e.toString}"))
@@ -563,14 +576,43 @@ private class CredentialServiceImpl(
         .someOrFail(
           UnexpectedError(s"Issuing DID doesn't have a key in ${verificationRelationship.name} to use: $jwtIssuerDID")
         )
-      ecKeyPair <- managedDIDService
+      ed25519keyPair <- managedDIDService
         .findDIDKeyPair(jwtIssuerDID.asCanonical, issuingKeyId)
         .map(_.collect { case keyPair: Ed25519KeyPair => keyPair })
         .mapError(e => UnexpectedError(s"Error occurred while getting issuer key-pair: ${e.toString}"))
         .someOrFail(
           UnexpectedError(s"Issuer key-pair does not exist in the wallet: ${jwtIssuerDID.toString}#$issuingKeyId")
         )
-    } yield ecKeyPair
+    } yield ed25519keyPair
+  }
+
+  /** @param jwtIssuerDID
+    *   This can holder prism did / issuer prism did
+    * @param verificationRelationship
+    *   Holder it Authentication and Issuer it is AssertionMethod
+    * @return
+    *   JwtIssuer
+    * @see
+    *   org.hyperledger.identus.pollux.vc.jwt.Issuer
+    */
+  private[this] def getSDJwtIssuer(
+      jwtIssuerDID: PrismDID,
+      verificationRelationship: VerificationRelationship
+  ): ZIO[WalletAccessContext, UnexpectedError, JwtIssuer] = {
+    for {
+      ed25519keyPair <- getEd25519SigningKeyPair(jwtIssuerDID, verificationRelationship)
+    } yield {
+
+      val d = java.util.Base64.getUrlEncoder.withoutPadding().encodeToString(ed25519keyPair.privateKey.getEncoded)
+      val x = java.util.Base64.getUrlEncoder.withoutPadding().encodeToString(ed25519keyPair.publicKey.getEncoded)
+      val okpJson = s"""{"kty":"OKP","crv":"Ed25519","d":"$d","x":"$x"}"""
+      val octetKeyPair = OctetKeyPair.parse(okpJson)
+      JwtIssuer(
+        org.hyperledger.identus.pollux.vc.jwt.DID(jwtIssuerDID.toString),
+        EdSigner(ed25519keyPair),
+        Ed25519PublicKey.toJavaPublicKey(ed25519keyPair.publicKey)
+      )
+    }
   }
 
   override def generateJWTCredentialRequest(
@@ -611,11 +653,11 @@ private class CredentialServiceImpl(
     } yield record
   }
 
+  // Holder requesting the credential
   override def generateSDJWTCredentialRequest(
       recordId: DidCommID
   ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = {
     for {
-      // TODO similar logic generateJWTCredentialRequest
       record <- getRecordWithState(recordId, ProtocolState.RequestPending)
       subjectId <- ZIO
         .fromOption(record.subjectId)
@@ -624,7 +666,7 @@ private class CredentialServiceImpl(
         .fromEither(PrismDID.fromString(subjectId))
         .mapError(_ => CredentialServiceError.UnsupportedDidFormat(subjectId))
       longFormPrismDID <- getLongForm(subjectDID, true).mapError(err => UnexpectedError(err.getMessage))
-      jwtIssuer <- createJwtIssuer(longFormPrismDID, VerificationRelationship.Authentication)
+      jwtIssuer <- getSDJwtIssuer(longFormPrismDID, VerificationRelationship.Authentication)
       presentationPayload <- createPresentationPayload(record, jwtIssuer)
       signedPayload = JwtPresentation.encodeJwt(presentationPayload.toJwtPresentationPayload, jwtIssuer)
       formatAndOffer <- ZIO
@@ -1278,7 +1320,7 @@ private class CredentialServiceImpl(
       record <- markCredentialGenerated(record, issueCredential)
     } yield record
   }
-
+  // Issuer Generating the credential
   override def generateSDJWTCredential(
       recordId: DidCommID,
   ): ZIO[WalletAccessContext, CredentialServiceError, IssueCredentialRecord] = {
@@ -1308,7 +1350,7 @@ private class CredentialServiceImpl(
             .mapError(t => RepositoryError(t)),
         payload => ZIO.logInfo("JWT Presentation Validation Successful!")
       )
-      jwtIssuerKey <- getSDJwtIssuerKeys(longFormPrismDID, VerificationRelationship.AssertionMethod)
+      ed25519KeyPair <- getEd25519SigningKeyPair(longFormPrismDID, VerificationRelationship.AssertionMethod)
       offerCredentialData <- ZIO
         .fromOption(record.offerCredentialData)
         .mapError(_ =>
@@ -1318,8 +1360,7 @@ private class CredentialServiceImpl(
         )
       preview = offerCredentialData.body.credential_preview
       claims <- CredentialService.convertAttributesToJsonClaims(preview.body.attributes)
-
-      sdJwtPrivateKey = sdjwt.IssuerPrivateKey(jwtIssuerKey.privateKey)
+      sdJwtPrivateKey = sdjwt.IssuerPrivateKey(ed25519KeyPair.privateKey)
       credential = SDJWT.issueCredential(sdJwtPrivateKey, claims.asJson.noSpaces, ???) // FIXME
 
       issueCredential = IssueCredential.build(

@@ -1,13 +1,21 @@
 package org.hyperledger.identus.shared.crypto
 
+import com.nimbusds.jose.crypto.bc.BouncyCastleProviderSingleton
 import org.hyperledger.identus.shared.models.HexString
 import org.bouncycastle.jce.ECNamedCurveTable
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.jce.spec.ECNamedCurveSpec
 import zio.*
 
-import java.security.KeyFactory
-import java.security.spec.{ECPrivateKeySpec, ECPublicKeySpec}
+import java.security.{KeyFactory, PublicKey}
+import java.security.spec.{
+  ECPrivateKeySpec,
+  ECPublicKeySpec,
+  EdECPoint,
+  EdECPublicKeySpec,
+  NamedParameterSpec,
+  X509EncodedKeySpec
+}
 import scala.util.Try
 
 trait Apollo {
@@ -51,6 +59,8 @@ enum DerivationPath {
 }
 
 final case class ECPoint(x: Array[Byte], y: Array[Byte])
+
+final case class EdECPoint(x: Boolean, y: Array[Byte])
 
 // secp256k1
 final case class Secp256k1KeyPair(publicKey: Secp256k1PublicKey, privateKey: Secp256k1PrivateKey)
@@ -121,6 +131,14 @@ trait Secp256k1KeyOps {
 
 // ed25519
 final case class Ed25519KeyPair(publicKey: Ed25519PublicKey, privateKey: Ed25519PrivateKey)
+object Ed25519PublicKey {
+  def toJavaPublicKey(publicKey: Ed25519PublicKey): java.security.PublicKey = {
+    val keySpec: X509EncodedKeySpec = new X509EncodedKeySpec(publicKey.getEncoded)
+    val keyFactory = KeyFactory.getInstance("DSA", BouncyCastleProviderSingleton.getInstance)
+    val javaPublicKey = keyFactory.generatePublic(keySpec)
+    javaPublicKey
+  }
+}
 trait Ed25519PublicKey extends PublicKey, Verifiable {
   override final def hashCode(): Int = HexString.fromByteArray(getEncoded).hashCode()
 
@@ -129,6 +147,9 @@ trait Ed25519PublicKey extends PublicKey, Verifiable {
       HexString.fromByteArray(this.getEncoded) == HexString.fromByteArray(otherPK.getEncoded)
     case _ => false
   }
+
+  // def getEdECPoint: EdECPoint
+
 }
 trait Ed25519PrivateKey extends PrivateKey, Signable {
   type Pub = Ed25519PublicKey

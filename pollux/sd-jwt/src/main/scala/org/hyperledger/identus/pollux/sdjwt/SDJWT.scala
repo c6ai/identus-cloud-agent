@@ -9,8 +9,7 @@ import org.bouncycastle.crypto.util.SubjectPublicKeyInfoFactory
 import scala.util.Try
 import scala.util.Failure
 import scala.util.Success
-import org.bouncycastle.cert.path.CertPathValidationResult
-
+import zio.json.*
 // TODO move to apollo
 private[sdjwt] object Utils {
 
@@ -134,11 +133,27 @@ object PresentationJson {
 }
 
 object SDJWT {
-
+  given encoder: JsonEncoder[String | Int] = new JsonEncoder[String | Int] {
+    override def unsafeEncode(b: String | Int, indent: Option[Int], out: zio.json.internal.Write): Unit = {
+      b match {
+        case obj: String => JsonEncoder.string.unsafeEncode(obj, indent, out)
+        case obj: Int    => JsonEncoder.int.unsafeEncode(obj, indent, out)
+      }
+    }
+  }
   def issueCredential(
       issueKey: IssuerPrivateKey,
       claims: String,
   ): CredentialJson = issueCredential(issueKey, claims, None)
+
+  def issueCredential(
+      issueKey: IssuerPrivateKey,
+      claimsMap: Map[String, String],
+  ): CredentialJson = {
+    val claims = claimsMap ++
+      Map("sub" -> "did:example:holder", "iss" -> "did:example:issuer", "iat" -> 1683000000, "exp" -> 1883000000)
+    issueCredential(issueKey, claims.toJson, None)
+  }
 
   def issueCredential(
       issueKey: IssuerPrivateKey,

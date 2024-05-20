@@ -109,6 +109,10 @@ object SDJWTSpec extends ZIOSpecDefault {
     test("make presentation") {
       val credential = SDJWT.issueCredential(ISSUER_KEY, CLAIMS)
       val presentation = SDJWT.createPresentation(credential, CLAIMS_PRESENTED)
+      println("**************")
+      println(s"${presentation.value}")
+      println("**************")
+
       assertTrue(!presentation.value.isEmpty())
     },
     test("verify presentation") {
