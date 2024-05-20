@@ -610,7 +610,7 @@ private class CredentialServiceImpl(
       JwtIssuer(
         org.hyperledger.identus.pollux.vc.jwt.DID(jwtIssuerDID.toString),
         EdSigner(ed25519keyPair),
-        Ed25519PublicKey.toJavaPublicKey(ed25519keyPair.publicKey)
+        Ed25519PublicKey.toJavaEd25519PublicKey(ed25519keyPair.publicKey.getEncoded)
       )
     }
   }

@@ -1,13 +1,17 @@
 package org.hyperledger.identus.shared.crypto
 
 import com.nimbusds.jose.crypto.bc.BouncyCastleProviderSingleton
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.crypto.util.SubjectPublicKeyInfoFactory
+import org.bouncycastle.jcajce.interfaces.EdDSAPublicKey
+import org.bouncycastle.jcajce.provider.asymmetric.edec.BCEdDSAPublicKey
 import org.hyperledger.identus.shared.models.HexString
 import org.bouncycastle.jce.ECNamedCurveTable
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.jce.spec.ECNamedCurveSpec
 import zio.*
 
-import java.security.{KeyFactory, PublicKey}
+import java.security.{KeyFactory, PublicKey, Security}
 import java.security.spec.{
   ECPrivateKeySpec,
   ECPublicKeySpec,
@@ -137,6 +141,19 @@ object Ed25519PublicKey {
     val keyFactory = KeyFactory.getInstance("DSA", BouncyCastleProviderSingleton.getInstance)
     val javaPublicKey = keyFactory.generatePublic(keySpec)
     javaPublicKey
+  }
+
+  def toJavaEd25519PublicKey(rawPublicKeyBytes: Array[Byte]): java.security.PublicKey = {
+    val publicKeyParams = new Ed25519PublicKeyParameters(rawPublicKeyBytes, 0)
+
+    val subjectPublicKeyInfo = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(publicKeyParams)
+
+    val publicKeyInfoBytes = subjectPublicKeyInfo.getEncoded
+
+    val keyFactory = KeyFactory.getInstance("Ed25519", "BC")
+    val x509PublicKeySpec = new java.security.spec.X509EncodedKeySpec(publicKeyInfoBytes)
+    keyFactory.generatePublic(x509PublicKeySpec)
+
   }
 }
 trait Ed25519PublicKey extends PublicKey, Verifiable {
