@@ -8,13 +8,16 @@ import com.nimbusds.jose.util.Base64URL
 import com.nimbusds.jwt.SignedJWT
 import io.circe
 import io.circe.generic.auto.*
+import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
+import org.bouncycastle.crypto.util.SubjectPublicKeyInfoFactory
 import org.hyperledger.identus.castor.core.model.did.VerificationRelationship
 import pdi.jwt.*
 import zio.*
 import zio.prelude.*
 
-import java.security.PublicKey
+import java.security.{KeyFactory, PublicKey}
 import java.security.interfaces.ECPublicKey
+import java.security.spec.X509EncodedKeySpec
 import scala.util.{Failure, Success, Try}
 
 object JWTVerification {
@@ -22,6 +25,8 @@ object JWTVerification {
   // https://github.com/decentralized-identity/did-jwt/blob/8b3655097a1382934cabdf774d580e6731a636b1/src/JWT.ts#L146
   val SUPPORT_PUBLIC_KEY_TYPES: Map[String, Set[String]] = Map(
     "ES256K" -> Set("EcdsaSecp256k1VerificationKey2019", "JsonWebKey2020"),
+    "EdDSA" -> Set("Ed25519VerificationKey2020", "JsonWebKey2020"),
+
     // Add support for other key types here
   )
 
@@ -179,6 +184,11 @@ object JWTVerification {
     // To be fully compliant, key extraction MUST follow the referenced URI which
     // might not be in the same DID document. For now, this only performs lookup within
     // the same DID document which is what Prism DID currently support.
+    println(s"*********$jwtAlgorithm*****************")
+    println(s"*********${didDocument.toString}*****************")
+    println(s"*********${didDocument.verificationMethod}*****************")
+    println(s"*********${didDocument.verificationMethod.map(_.`type`)}*****************")
+
     val dereferencedKeysToCheck: Vector[VerificationMethod] = {
       val (referenced, embedded) = publicKeysToCheck.partitionMap[String, VerificationMethod] {
         case uri: String            => Left(uri)
@@ -202,9 +212,27 @@ object JWTVerification {
       for {
         publicKeyJwk <- verificationMethod.publicKeyJwk
         curve <- publicKeyJwk.crv
-        x <- publicKeyJwk.x.map(Base64URL.from)
-        y <- publicKeyJwk.y.map(Base64URL.from)
-      } yield new ECKey.Builder(Curve.parse(curve), x, y).build().toPublicKey
+        _ = println(s"**************$curve")
+        _ = println(s"**************${publicKeyJwk.x.get}")
+        _ = println(s"**************${publicKeyJwk.toString}")
+
+        key <- curve match
+          case "Ed25519" =>
+            publicKeyJwk.x.map(Base64URL.from).map { base64 =>
+              val publicKeyParams = new Ed25519PublicKeyParameters(base64.decode(), 0)
+              val subjectPublicKeyInfo = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(publicKeyParams)
+              val publicKeyInfoBytes = subjectPublicKeyInfo.getEncoded
+              val keyFactory = KeyFactory.getInstance("Ed25519", "BC")
+              val x509PublicKeySpec = new java.security.spec.X509EncodedKeySpec(publicKeyInfoBytes)
+              keyFactory.generatePublic(x509PublicKeySpec)
+            }
+          case "secp256k1" =>
+            for {
+              x <- publicKeyJwk.x.map(Base64URL.from)
+              y <- publicKeyJwk.y.map(Base64URL.from)
+            } yield new ECKey.Builder(Curve.parse(curve), x, y).build().toPublicKey
+
+      } yield key
     Validation.fromOptionWith("Unable to parse Public Key")(maybePublicKey)
   }
 }

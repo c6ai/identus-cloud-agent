@@ -136,12 +136,7 @@ trait Secp256k1KeyOps {
 // ed25519
 final case class Ed25519KeyPair(publicKey: Ed25519PublicKey, privateKey: Ed25519PrivateKey)
 object Ed25519PublicKey {
-  def toJavaPublicKey(publicKey: Ed25519PublicKey): java.security.PublicKey = {
-    val keySpec: X509EncodedKeySpec = new X509EncodedKeySpec(publicKey.getEncoded)
-    val keyFactory = KeyFactory.getInstance("DSA", BouncyCastleProviderSingleton.getInstance)
-    val javaPublicKey = keyFactory.generatePublic(keySpec)
-    javaPublicKey
-  }
+
 
   def toJavaEd25519PublicKey(rawPublicKeyBytes: Array[Byte]): java.security.PublicKey = {
     val publicKeyParams = new Ed25519PublicKeyParameters(rawPublicKeyBytes, 0)

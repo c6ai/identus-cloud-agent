@@ -116,31 +116,8 @@ object EcdsaJcs2019ProofGenerator {
 
 object EddsaJcs2022ProofGenerator {
   private val provider = BouncyCastleProviderSingleton.getInstance
-  def generateProof1(payload: Json, sk: PrivateKey, pk: PublicKey): Task[EcdsaJcs2019Proof] = {
-    for {
-      canonicalizedJsonString <- ZIO.fromEither(JsonUtils.canonicalizeToJcs(payload.spaces2))
-      canonicalizedJson <- ZIO.fromEither(parser.parse(canonicalizedJsonString))
-      dataToSign = canonicalizedJson.noSpaces.getBytes
-      signature = sign(sk, dataToSign)
-      base58BtsEncodedSignature = MultiBaseString(
-        header = MultiBaseString.Header.Base58Btc,
-        data = ByteVector.view(signature).toBase58
-      ).toMultiBaseString
-      created = Instant.now()
-      multiKey = MultiKey(publicKeyMultibase =
-        Some(MultiBaseString(header = MultiBaseString.Header.Base64Url, data = Base64Utils.encodeURL(pk.getEncoded)))
-      )
-      verificationMethod = Base64Utils.createDataUrl(
-        multiKey.asJson.dropNullValues.noSpaces.getBytes,
-        "application/json"
-      )
-    } yield EcdsaJcs2019Proof(
-      proofValue = base58BtsEncodedSignature,
-      maybeCreated = Some(created),
-      verificationMethod = verificationMethod
-    )
-  }
-  def generateProof(payload: Json, ed25519KeyPair: Ed25519KeyPair): Task[EcdsaJcs2019Proof] = {
+
+  def generateProof(payload: Json, ed25519KeyPair: Ed25519KeyPair): Task[EddsaJcs2022Proof] = {
     for {
       canonicalizedJsonString <- ZIO.fromEither(JsonUtils.canonicalizeToJcs(payload.spaces2))
       canonicalizedJson <- ZIO.fromEither(parser.parse(canonicalizedJsonString))
@@ -163,7 +140,7 @@ object EddsaJcs2022ProofGenerator {
         multiKey.asJson.dropNullValues.noSpaces.getBytes,
         "application/json"
       )
-    } yield EcdsaJcs2019Proof(
+    } yield EddsaJcs2022Proof(
       proofValue = base58BtsEncodedSignature,
       maybeCreated = Some(created),
       verificationMethod = verificationMethod
@@ -201,7 +178,7 @@ object EddsaJcs2022ProofGenerator {
   }
 
   private def recoverPublicKey(pkBytes: Array[Byte]): Either[String, PublicKey] = {
-    val keyFactory = KeyFactory.getInstance("EdDSA", provider)
+    val keyFactory = KeyFactory.getInstance("Ed25519", provider)
     val x509KeySpec = X509EncodedKeySpec(pkBytes)
     Try(keyFactory.generatePublic(x509KeySpec)).toEither.left.map(_.getMessage)
   }
