@@ -6,8 +6,10 @@ import org.hyperledger.identus.presentproof.controller.http.RequestPresentationI
 import sttp.tapir.Schema.annotations.{description, encodedExample}
 import sttp.tapir.{Schema, Validator}
 import zio.json.{DeriveJsonDecoder, DeriveJsonEncoder, JsonDecoder, JsonEncoder}
-
+import io.circe.*
+import io.circe.generic.semiauto.*
 import java.util.UUID
+import io.circe.Encoder.encodeString
 
 final case class RequestPresentationInput(
     @description(annotations.connectionId.description)
@@ -22,6 +24,9 @@ final case class RequestPresentationInput(
     @description(annotations.anoncredPresentationRequest.description)
     @encodedExample(annotations.anoncredPresentationRequest.example)
     anoncredPresentationRequest: Option[AnoncredPresentationRequestV1],
+    @description(annotations.sdjwtPresentationRequest.description)
+    @encodedExample(annotations.sdjwtPresentationRequest.example)
+    sdjwtPresentationRequest: Option[SDJwtPresentationRequest],
     @description(annotations.credentialFormat.description)
     @encodedExample(annotations.credentialFormat.example)
     credentialFormat: Option[String],
@@ -93,7 +98,18 @@ object RequestPresentationInput {
             )
           )
         )
-
+    object sdjwtPresentationRequest
+        extends Annotation[Option[SDJwtPresentationRequest]](
+          description = "SD JWT Presentation Request",
+          example = Some(
+            SDJwtPresentationRequest(
+              claims = JsonObject(
+                "region" -> Json.fromString("Sachsen-Anhalt"),
+                "country" -> Json.fromString("DE")
+              ).toJson
+            )
+          )
+        )
     object credentialFormat
         extends Annotation[Option[String]](
           description = "The credential format (default to 'JWT')",

@@ -1,7 +1,9 @@
 package org.hyperledger.identus.pollux.core.model.presentation
 
-import io.circe._
-import io.circe.generic.semiauto._
+import io.circe.*
+import io.circe.generic.semiauto.*
+import org.hyperledger.identus.pollux.core.service.serdes.SDJwtPresentationRequest
+import uniffi.anoncreds_wrapper.PresentationRequest
 
 case class Field(
     id: Option[String] = None,
@@ -76,6 +78,12 @@ object PresentationAttachment {
   given Decoder[PresentationAttachment] = deriveDecoder[PresentationAttachment]
 
   def build(options: Option[Options] = None): PresentationAttachment = {
+    val presentationDefinition =
+      PresentationDefinition(input_descriptors = Seq.empty)
+    PresentationAttachment(options, presentationDefinition)
+  }
+
+  def build(options: Option[Options], presentationRequest: SDJwtPresentationRequest): PresentationAttachment = {
     val presentationDefinition =
       PresentationDefinition(input_descriptors = Seq.empty)
     PresentationAttachment(options, presentationDefinition)

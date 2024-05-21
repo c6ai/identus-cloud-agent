@@ -48,21 +48,29 @@ class PresentProofControllerImpl(
                 options = request.options.map(x => Options(x.challenge, x.domain))
               )
           case CredentialFormat.SDJWT =>
-            presentationService
-              .createSDJWTPresentationRecord(
-                pairwiseVerifierDID = didIdPair.myDID,
-                pairwiseProverDID = didIdPair.theirDid,
-                thid = DidCommID(),
-                connectionId = Some(request.connectionId.toString),
-                proofTypes = request.proofs.map { e =>
-                  ProofType(
-                    schema = e.schemaId,
-                    requiredFields = None,
-                    trustIssuers = Some(e.trustIssuers.map(DidId(_)))
+            request.sdjwtPresentationRequest match {
+              case Some(presentationRequest) =>
+                presentationService
+                  .createSDJWTPresentationRecord(
+                    pairwiseVerifierDID = didIdPair.myDID,
+                    pairwiseProverDID = didIdPair.theirDid,
+                    thid = DidCommID(),
+                    connectionId = Some(request.connectionId.toString),
+                    proofTypes = request.proofs.map { e =>
+                      ProofType(
+                        schema = e.schemaId,
+                        requiredFields = None,
+                        trustIssuers = Some(e.trustIssuers.map(DidId(_)))
+                      )
+                    },
+                    presentationRequest = presentationRequest,
+                    options = request.options.map(x => Options(x.challenge, x.domain))
                   )
-                },
-                options = request.options.map(x => Options(x.challenge, x.domain))
-              )
+              case None =>
+                ZIO.fail(
+                  PresentationError.MissingAnoncredPresentationRequest("Anoncred presentation request is missing")
+                )
+            }
           case CredentialFormat.AnonCreds =>
             request.anoncredPresentationRequest match {
               case Some(presentationRequest) =>

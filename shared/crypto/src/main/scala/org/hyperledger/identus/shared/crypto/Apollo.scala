@@ -1,28 +1,19 @@
 package org.hyperledger.identus.shared.crypto
 
-import com.nimbusds.jose.crypto.bc.BouncyCastleProviderSingleton
 import com.nimbusds.jose.jwk.OctetKeyPair
+import com.nimbusds.jose.util.Base64URL
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
 import org.bouncycastle.crypto.util.SubjectPublicKeyInfoFactory
-import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
-import org.bouncycastle.jcajce.interfaces.EdDSAPublicKey
-import org.bouncycastle.jcajce.provider.asymmetric.edec.BCEdDSAPublicKey
-import org.hyperledger.identus.shared.models.HexString
 import org.bouncycastle.jce.ECNamedCurveTable
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.jce.spec.ECNamedCurveSpec
+import org.hyperledger.identus.shared.models.HexString
 import zio.*
-import com.nimbusds.jose.util.Base64URL
+
 import java.security.interfaces.EdECPublicKey
-import java.security.{KeyFactory, PublicKey, Security}
-import java.security.spec.{
-  ECPrivateKeySpec,
-  ECPublicKeySpec,
-  EdECPoint,
-  EdECPublicKeySpec,
-  NamedParameterSpec,
-  X509EncodedKeySpec
-}
+import java.security.spec.*
+import java.security.{KeyFactory, PublicKey}
 import scala.util.Try
 
 trait Apollo {
