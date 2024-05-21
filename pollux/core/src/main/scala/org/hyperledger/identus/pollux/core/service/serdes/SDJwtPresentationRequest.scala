@@ -1,16 +1,20 @@
 package org.hyperledger.identus.pollux.core.service.serdes
 
-import io.circe.*
-import io.circe.generic.semiauto.*
+import zio.json.*
 import org.hyperledger.identus.pollux.core.model.presentation.Options
-case class SDJwtPresentationRequest(claims: Json)
-case class SDJwtPresentation(options: Options, claims: Json)
+
+case class SDJwtPresentationRequest(claims: ast.Json)
+case class SDJwtPresentation(options: Options, claims: ast.Json)
 
 object SDJwtPresentationRequest {
-  given Encoder[SDJwtPresentationRequest] = deriveEncoder[SDJwtPresentationRequest]
-  given Decoder[SDJwtPresentationRequest] = deriveDecoder[SDJwtPresentationRequest]
+  given JsonDecoder[SDJwtPresentationRequest] = DeriveJsonDecoder.gen[SDJwtPresentationRequest]
+  given JsonEncoder[SDJwtPresentationRequest] = DeriveJsonEncoder.gen[SDJwtPresentationRequest]
 }
+
 object SDJwtPresentation {
-  given Encoder[SDJwtPresentation] = deriveEncoder[SDJwtPresentation]
-  given Decoder[SDJwtPresentation] = deriveDecoder[SDJwtPresentation]
+  given JsonDecoder[Options] = DeriveJsonDecoder.gen[Options]
+  given JsonEncoder[Options] = DeriveJsonEncoder.gen[Options]
+
+  given JsonDecoder[SDJwtPresentation] = DeriveJsonDecoder.gen[SDJwtPresentation]
+  given JsonEncoder[SDJwtPresentation] = DeriveJsonEncoder.gen[SDJwtPresentation]
 }

@@ -6,8 +6,6 @@ import org.hyperledger.identus.presentproof.controller.http.RequestPresentationI
 import sttp.tapir.Schema.annotations.{description, encodedExample}
 import sttp.tapir.{Schema, Validator}
 import zio.json.{DeriveJsonDecoder, DeriveJsonEncoder, JsonDecoder, JsonEncoder}
-import io.circe.*
-import io.circe.generic.semiauto.*
 import java.util.UUID
 import io.circe.Encoder.encodeString
 
@@ -103,10 +101,11 @@ object RequestPresentationInput {
           description = "SD JWT Presentation Request",
           example = Some(
             SDJwtPresentationRequest(
-              claims = JsonObject(
-                "region" -> Json.fromString("Sachsen-Anhalt"),
-                "country" -> Json.fromString("DE")
-              ).toJson
+              claims = zio.json.ast
+                .Json(
+                  "region" -> zio.json.ast.Json.Str("Sachsen-Anhalt"),
+                  "country" -> zio.json.ast.Json.Str("DE")
+                )
             )
           )
         )
@@ -139,6 +138,8 @@ object RequestPresentationInput {
   given Schema[AnoncredRequestedPredicateV1] = Schema.derived
 
   given Schema[AnoncredNonRevokedIntervalV1] = Schema.derived
+
+  given Schema[org.hyperledger.identus.pollux.core.service.serdes.SDJwtPresentationRequest] = Schema.derived
 
   given schema: Schema[RequestPresentationInput] = Schema.derived
 }

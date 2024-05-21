@@ -20,6 +20,7 @@ import org.hyperledger.identus.pollux.vc.jwt.*
 import org.hyperledger.identus.shared.models.WalletAccessContext
 import org.hyperledger.identus.shared.utils.aspects.CustomMetricsAspect
 import zio.*
+import zio.json.*
 
 import java.net.URI
 import java.rmi.UnexpectedException
@@ -1029,7 +1030,7 @@ private class PresentationServiceImpl(
     AttachmentDescriptor.buildBase64Attachment(
       mediaType = Some("application/json"),
       format = Some(PresentCredentialRequestFormat.SDJWT.name),
-      payload = SDJwtPresentation(options, presentationRequest.claims).asJson.noSpaces.getBytes
+      payload = SDJwtPresentation(options, presentationRequest.claims).toJson.getBytes
     )
   }
 
