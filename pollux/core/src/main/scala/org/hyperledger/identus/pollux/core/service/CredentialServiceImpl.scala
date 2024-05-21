@@ -1361,7 +1361,16 @@ private class CredentialServiceImpl(
       preview = offerCredentialData.body.credential_preview
       claims <- CredentialService.convertAttributesToJsonClaims(preview.body.attributes)
       sdJwtPrivateKey = sdjwt.IssuerPrivateKey(ed25519KeyPair.privateKey)
-      credential = SDJWT.issueCredential(sdJwtPrivateKey, claims.asJson.noSpaces, ???) // FIXME
+      // jwtPresentation.iss.asJson
+      didDocResult <- didResolver.resolve(jwtPresentation.iss) map {
+        case failed: DIDResolutionFailed       => ???
+        case succeeded: DIDResolutionSucceeded => succeeded.didDocument.authentication.map(x => x)
+      }
+
+      credential = SDJWT.issueCredential(
+        sdJwtPrivateKey,
+        claims.asJson.noSpaces
+      ) // FIXME TO ADD Key of the Holder This issue is also with JWT
 
       issueCredential = IssueCredential.build(
         fromDID = issue.from,

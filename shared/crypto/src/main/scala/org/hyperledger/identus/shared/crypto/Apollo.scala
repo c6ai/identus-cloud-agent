@@ -1,8 +1,10 @@
 package org.hyperledger.identus.shared.crypto
 
 import com.nimbusds.jose.crypto.bc.BouncyCastleProviderSingleton
+import com.nimbusds.jose.jwk.OctetKeyPair
 import org.bouncycastle.crypto.params.Ed25519PublicKeyParameters
 import org.bouncycastle.crypto.util.SubjectPublicKeyInfoFactory
+import org.bouncycastle.asn1.x509.SubjectPublicKeyInfo
 import org.bouncycastle.jcajce.interfaces.EdDSAPublicKey
 import org.bouncycastle.jcajce.provider.asymmetric.edec.BCEdDSAPublicKey
 import org.hyperledger.identus.shared.models.HexString
@@ -10,7 +12,8 @@ import org.bouncycastle.jce.ECNamedCurveTable
 import org.bouncycastle.jce.provider.BouncyCastleProvider
 import org.bouncycastle.jce.spec.ECNamedCurveSpec
 import zio.*
-
+import com.nimbusds.jose.util.Base64URL
+import java.security.interfaces.EdECPublicKey
 import java.security.{KeyFactory, PublicKey, Security}
 import java.security.spec.{
   ECPrivateKeySpec,
@@ -137,19 +140,21 @@ trait Secp256k1KeyOps {
 final case class Ed25519KeyPair(publicKey: Ed25519PublicKey, privateKey: Ed25519PrivateKey)
 object Ed25519PublicKey {
 
-
   def toJavaEd25519PublicKey(rawPublicKeyBytes: Array[Byte]): java.security.PublicKey = {
     val publicKeyParams = new Ed25519PublicKeyParameters(rawPublicKeyBytes, 0)
-
     val subjectPublicKeyInfo = SubjectPublicKeyInfoFactory.createSubjectPublicKeyInfo(publicKeyParams)
-
     val publicKeyInfoBytes = subjectPublicKeyInfo.getEncoded
-
     val keyFactory = KeyFactory.getInstance("Ed25519", "BC")
     val x509PublicKeySpec = new java.security.spec.X509EncodedKeySpec(publicKeyInfoBytes)
     keyFactory.generatePublic(x509PublicKeySpec)
-
   }
+  def toPublicKeyOctetKeyPair(publicKey: EdECPublicKey): OctetKeyPair = {
+    val subjectPublicKeyInfo = SubjectPublicKeyInfo.getInstance(publicKey.getEncoded)
+    val x = Base64URL.encode(subjectPublicKeyInfo.getPublicKeyData.getBytes)
+    val okpJson = s"""{"kty":"OKP","crv":"Ed25519","x":"$x"}"""
+    OctetKeyPair.parse(okpJson)
+  }
+
 }
 trait Ed25519PublicKey extends PublicKey, Verifiable {
   override final def hashCode(): Int = HexString.fromByteArray(getEncoded).hashCode()
@@ -159,8 +164,6 @@ trait Ed25519PublicKey extends PublicKey, Verifiable {
       HexString.fromByteArray(this.getEncoded) == HexString.fromByteArray(otherPK.getEncoded)
     case _ => false
   }
-
-  // def getEdECPoint: EdECPoint
 
 }
 trait Ed25519PrivateKey extends PrivateKey, Signable {
