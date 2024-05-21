@@ -5,9 +5,9 @@ import org.hyperledger.identus.pollux.core.service.serdes.*
 import org.hyperledger.identus.presentproof.controller.http.RequestPresentationInput.annotations
 import sttp.tapir.Schema.annotations.{description, encodedExample}
 import sttp.tapir.{Schema, Validator}
+import sttp.tapir.json.zio.*
 import zio.json.{DeriveJsonDecoder, DeriveJsonEncoder, JsonDecoder, JsonEncoder}
 import java.util.UUID
-import io.circe.Encoder.encodeString
 
 final case class RequestPresentationInput(
     @description(annotations.connectionId.description)
@@ -139,7 +139,7 @@ object RequestPresentationInput {
 
   given Schema[AnoncredNonRevokedIntervalV1] = Schema.derived
 
-  given Schema[org.hyperledger.identus.pollux.core.service.serdes.SDJwtPresentationRequest] = Schema.derived
+  given Schema[SDJwtPresentationRequest] = Schema.derived
 
   given schema: Schema[RequestPresentationInput] = Schema.derived
 }
