@@ -35,7 +35,7 @@ import java.time.{Clock, Instant, ZoneId}
 import org.hyperledger.identus.castor.core.service.DIDService
 import org.hyperledger.identus.agent.walletapi.service.ManagedDIDService
 import org.hyperledger.identus.shared.http.*
-import org.hyperledger.identus.mercury.protocol.presentproof.PresentCredentialFormat.*
+
 object PresentBackgroundJobs extends BackgroundJobsHelper {
 
   val presentProofExchanges = {
@@ -292,7 +292,7 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
               _,
               _,
               PresentationPending,
-              PresentCredentialFormat.JWT,
+              CredentialFormat.JWT,
               oRequestPresentation,
               _,
               _,
@@ -336,7 +336,7 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
                             AttachmentDescriptor
                               .buildBase64Attachment(
                                 payload = signedJwtPresentation.value.getBytes(),
-                                mediaType = Some(PresentCredentialFormat.JWT)
+                                mediaType = Some("prism/jwt")
                               )
                           ),
                           thid = requestPresentation.thid.orElse(Some(requestPresentation.id)),
@@ -368,7 +368,7 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
               _,
               _,
               PresentationPending,
-              PresentCredentialFormat.SDJWT,
+              CredentialFormat.SDJWT,
               oRequestPresentation,
               _,
               _,
@@ -408,7 +408,7 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
                             AttachmentDescriptor
                               .buildBase64Attachment(
                                 payload = presentationPayload.value.getBytes(),
-                                mediaType = Some(PresentCredentialFormat.SDJWT)
+                                mediaType = Some("vc+sd-jwt")
                               )
                           ),
                           thid = requestPresentation.thid.orElse(Some(requestPresentation.id)),
