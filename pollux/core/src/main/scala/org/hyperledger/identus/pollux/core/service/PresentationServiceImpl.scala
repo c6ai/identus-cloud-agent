@@ -3,7 +3,7 @@ package org.hyperledger.identus.pollux.core.service
 import cats.*
 import cats.implicits.*
 import io.circe.*
-import io.circe.parser.*
+import io.circe.parser.{decode, *}
 import io.circe.syntax.*
 import org.hyperledger.identus.mercury.model.*
 import org.hyperledger.identus.mercury.protocol.issuecredential.IssueCredentialIssuedFormat
@@ -21,6 +21,7 @@ import org.hyperledger.identus.shared.models.WalletAccessContext
 import org.hyperledger.identus.shared.utils.aspects.CustomMetricsAspect
 import zio.*
 import zio.json.*
+import org.hyperledger.identus.pollux.sdjwt.{CredentialJson, PresentationJson, SDJWT}
 
 import java.net.URI
 import java.rmi.UnexpectedException
@@ -107,6 +108,46 @@ private class PresentationServiceImpl(
     } yield presentationPayload
   }
 
+  override def createSDJwtPresentationPayloadFromRecord(
+      recordId: DidCommID,
+      prover: Issuer,
+      issuanceDate: Instant
+  ): ZIO[WalletAccessContext, PresentationError, PresentationJson] = {
+
+    for {
+      maybeRecord <- presentationRepository
+        .getPresentationRecord(recordId)
+        .mapError(RepositoryError.apply)
+      record <- ZIO
+        .fromOption(maybeRecord)
+        .mapError(_ => RecordIdNotFound(recordId))
+      credentialsToUse <- ZIO
+        .fromOption(record.credentialsToUse)
+        .mapError(_ => InvalidFlowStateError(s"No request found for this record: $recordId"))
+      requestPresentation <- ZIO
+        .fromOption(record.requestPresentationData)
+        .mapError(_ => InvalidFlowStateError(s"RequestPresentation not found: $recordId"))
+      issuedValidCredentials <- credentialRepository
+        .getValidIssuedCredentials(credentialsToUse.map(DidCommID(_)))
+        .mapError(RepositoryError.apply)
+      signedCredentials = issuedValidCredentials.flatMap(_.issuedCredentialRaw)
+      issuedCredentials <- ZIO.fromEither(
+        Either.cond(
+          signedCredentials.nonEmpty,
+          signedCredentials,
+          PresentationError.IssuedCredentialNotFoundError(
+            new Throwable("No matching issued credentials found in prover db")
+          )
+        )
+      )
+
+      presentationPayload <- createSDJwtPresentationPayloadFromCredential(
+        issuedCredentials,
+        requestPresentation,
+        prover
+      )
+    } yield presentationPayload
+  }
   override def createAnoncredPresentationPayloadFromRecord(
       recordId: DidCommID,
       anoncredCredentialProof: AnoncredCredentialProofsV1,
@@ -416,6 +457,52 @@ private class PresentationServiceImpl(
         }
         .mapError(RepositoryError.apply)
     } yield record
+  }
+
+  private def createSDJwtPresentationPayloadFromCredential(
+      issuedCredentials: Seq[String],
+      requestPresentation: RequestPresentation,
+      prover: Issuer
+  ): IO[PresentationError, PresentationJson] = {
+
+    val verifiableCredentials: Either[
+      PresentationError.PresentationDecodingError,
+      Seq[CredentialJson]
+    ] = issuedCredentials.map { signedCredential =>
+      decode[org.hyperledger.identus.mercury.model.Base64](signedCredential)
+        .flatMap(x => Right(CredentialJson(new String(java.util.Base64.getDecoder.decode(x.base64)))))
+        .left
+        .map(err => PresentationDecodingError(new Throwable(s"JsonData decoding error: $err")))
+    }.sequence
+
+    import io.circe.parser.decode
+    import io.circe.syntax._
+    import java.util.Base64
+
+    val result: Either[PresentationDecodingError, SDJwtPresentation] =
+      requestPresentation.attachments.headOption
+        .map(attachment =>
+          decode[org.hyperledger.identus.mercury.model.Base64](attachment.data.asJson.noSpaces)
+            .leftMap(err => PresentationDecodingError(new Throwable(s"PresentationAttachment decoding error: $err")))
+            .flatMap { base64 =>
+              org.hyperledger.identus.pollux.core.service.serdes.SDJwtPresentation.given_JsonDecoder_SDJwtPresentation
+                .decodeJson(new String(Base64.getUrlDecoder.decode(base64.base64)))
+                .leftMap(err => PresentationDecodingError(new Throwable(s"SDJwtPresentation decoding error: $err")))
+            }
+        )
+        .getOrElse(
+          Left(PresentationDecodingError(new Throwable("Error: No attachment found for SDJwtPresentation")))
+        )
+
+    for {
+      sdJwtPresentation <- ZIO.fromEither(result)
+      vcs <- ZIO.fromEither(verifiableCredentials)
+      vc <- ZIO.fromOption(vcs.headOption).orElseFail(MissingCredential)
+      presentationPayload <-
+        ZIO.succeed(
+          SDJWT.createPresentation(vc, sdJwtPresentation.claims.toJson)
+        )
+    } yield presentationPayload
   }
 
   /** All credentials MUST be of the same format */

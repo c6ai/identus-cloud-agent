@@ -16,6 +16,7 @@ import org.hyperledger.identus.pollux.core.service.serdes.{
   AnoncredPresentationRequestV1,
   SDJwtPresentationRequest
 }
+import org.hyperledger.identus.pollux.sdjwt.PresentationJson
 import org.hyperledger.identus.pollux.vc.jwt.{Issuer, PresentationPayload, W3cCredentialPayload}
 import org.hyperledger.identus.shared.models.WalletAccessContext
 import zio.mock.{Mock, Proxy}
@@ -199,6 +200,12 @@ object MockPresentationService extends Mock[PresentationService] {
           issuer: Issuer,
           issuanceDate: Instant
       ): IO[PresentationError, PresentationPayload] = ???
+
+      override def createSDJwtPresentationPayloadFromRecord(
+          record: DidCommID,
+          issuer: Issuer,
+          issuanceDate: Instant
+      ): IO[PresentationError, PresentationJson] = ???
 
       override def createAnoncredPresentationPayloadFromRecord(
           record: DidCommID,

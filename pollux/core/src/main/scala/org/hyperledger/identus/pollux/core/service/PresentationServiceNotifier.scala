@@ -17,6 +17,7 @@ import org.hyperledger.identus.pollux.core.service.serdes.{
   AnoncredPresentationRequestV1,
   SDJwtPresentationRequest
 }
+import org.hyperledger.identus.pollux.sdjwt.PresentationJson
 import org.hyperledger.identus.pollux.vc.jwt.{Issuer, PresentationPayload, W3cCredentialPayload}
 import org.hyperledger.identus.shared.models.WalletAccessContext
 import zio.{IO, URLayer, ZIO, ZLayer}
@@ -196,6 +197,13 @@ class PresentationServiceNotifier(
       issuanceDate: Instant
   ): ZIO[WalletAccessContext, PresentationError, PresentationPayload] =
     svc.createJwtPresentationPayloadFromRecord(record, issuer, issuanceDate)
+
+  override def createSDJwtPresentationPayloadFromRecord(
+      record: DidCommID,
+      issuer: Issuer,
+      issuanceDate: Instant
+  ): ZIO[WalletAccessContext, PresentationError, PresentationJson] =
+    svc.createSDJwtPresentationPayloadFromRecord(record, issuer, issuanceDate)
 
   override def createAnoncredPresentationPayloadFromRecord(
       record: DidCommID,

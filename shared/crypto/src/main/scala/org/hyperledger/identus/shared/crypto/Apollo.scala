@@ -128,7 +128,14 @@ trait Secp256k1KeyOps {
 }
 
 // ed25519
-final case class Ed25519KeyPair(publicKey: Ed25519PublicKey, privateKey: Ed25519PrivateKey)
+final case class Ed25519KeyPair(publicKey: Ed25519PublicKey, privateKey: Ed25519PrivateKey) {
+  def toOctetKeyPair: OctetKeyPair = {
+    val d = java.util.Base64.getUrlEncoder.withoutPadding().encodeToString(privateKey.getEncoded)
+    val x = java.util.Base64.getUrlEncoder.withoutPadding().encodeToString(publicKey.getEncoded)
+    val okpJson = s"""{"kty":"OKP","crv":"Ed25519","d":"$d","x":"$x"}"""
+    OctetKeyPair.parse(okpJson)
+  }
+}
 object Ed25519PublicKey {
 
   def toJavaEd25519PublicKey(rawPublicKeyBytes: Array[Byte]): java.security.PublicKey = {

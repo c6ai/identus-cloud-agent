@@ -35,7 +35,7 @@ import java.time.{Clock, Instant, ZoneId}
 import org.hyperledger.identus.castor.core.service.DIDService
 import org.hyperledger.identus.agent.walletapi.service.ManagedDIDService
 import org.hyperledger.identus.shared.http.*
-
+import org.hyperledger.identus.mercury.protocol.presentproof.PresentCredentialFormat.*
 object PresentBackgroundJobs extends BackgroundJobsHelper {
 
   val presentProofExchanges = {
@@ -96,6 +96,43 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
         )
       longFormPrismDID <- getLongForm(proverDID, true)
       jwtIssuer <- createJwtIssuer(longFormPrismDID, VerificationRelationship.Authentication)
+    } yield jwtIssuer
+
+  // Holder / Prover Get the Holder/Prover PrismDID from the IssuedCredential
+  // When holder accepts offer he provides the subjectdid
+  private[this] def getPrismDIDForHolderFromCredentials(
+      presentationId: DidCommID,
+      credentialsToUse: Seq[String]
+  ) =
+    for {
+      credentialService <- ZIO.service[CredentialService]
+      // Choose first credential from the list to detect the subject DID to be used in Presentation.
+      // Holder binding check implies that any credential record can be chosen to detect the DID to use in VP.
+      credentialRecordId <- ZIO
+        .fromOption(credentialsToUse.headOption)
+        .mapError(_ =>
+          PresentationError.UnexpectedError(s"No credential found in the Presentation record: $presentationId")
+        )
+      credentialRecordUuid <- ZIO
+        .attempt(DidCommID(credentialRecordId))
+        .mapError(_ => PresentationError.UnexpectedError(s"$credentialRecordId is not a valid DidCommID"))
+      vcSubjectId <- credentialService
+        .getIssueCredentialRecord(credentialRecordUuid)
+        .someOrFail(CredentialServiceError.RecordIdNotFound(credentialRecordUuid))
+        .map(_.subjectId)
+        .someOrFail(
+          CredentialServiceError.UnexpectedError(s"VC SubjectId not found in credential record: $credentialRecordUuid")
+        )
+      proverDID <- ZIO
+        .fromEither(PrismDID.fromString(vcSubjectId))
+        .mapError(e =>
+          PresentationError
+            .UnexpectedError(
+              s"One of the credential(s) subject is not a valid Prism DID: ${vcSubjectId}"
+            )
+        )
+      longFormPrismDID <- getLongForm(proverDID, true)
+      jwtIssuer <- getSDJwtIssuer(longFormPrismDID, VerificationRelationship.Authentication)
     } yield jwtIssuer
 
   private[this] def performPresentProofExchange(record: PresentationRecord): URIO[
@@ -255,7 +292,7 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
               _,
               _,
               PresentationPending,
-              CredentialFormat.JWT,
+              PresentCredentialFormat.JWT,
               oRequestPresentation,
               _,
               _,
@@ -299,7 +336,7 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
                             AttachmentDescriptor
                               .buildBase64Attachment(
                                 payload = signedJwtPresentation.value.getBytes(),
-                                mediaType = Some("prism/jwt")
+                                mediaType = Some(PresentCredentialFormat.JWT)
                               )
                           ),
                           thid = requestPresentation.thid.orElse(Some(requestPresentation.id)),
@@ -331,7 +368,7 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
               _,
               _,
               PresentationPending,
-              CredentialFormat.SDJWT,
+              PresentCredentialFormat.SDJWT,
               oRequestPresentation,
               _,
               _,
@@ -342,7 +379,58 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
               _,
               _
             ) => // Prover
-          ??? // FIXME
+          oRequestPresentation match
+            case None => ZIO.fail(InvalidState("PresentationRecord 'RequestPending' with no Record"))
+            case Some(requestPresentation) => // TODO create build method in mercury for Presentation
+              val proverPresentationPendingToGeneratedFlow = for {
+                walletAccessContext <- buildWalletAccessContextLayer(requestPresentation.to)
+                result <- (for {
+                  presentationService <- ZIO.service[PresentationService]
+                  prover <- getPrismDIDForHolderFromCredentials(id, credentialsToUse.getOrElse(Nil))
+                    .provideSomeLayer(ZLayer.succeed(walletAccessContext))
+                  presentation <-
+                    for {
+                      presentationPayload <-
+                        presentationService
+                          .createSDJwtPresentationPayloadFromRecord(
+                            id,
+                            prover,
+                            Instant.now()
+                          )
+                          .provideSomeLayer(ZLayer.succeed(walletAccessContext))
+                      presentation <- ZIO.succeed(
+                        Presentation(
+                          body = Presentation.Body(
+                            goal_code = requestPresentation.body.goal_code,
+                            comment = requestPresentation.body.comment
+                          ),
+                          attachments = Seq(
+                            AttachmentDescriptor
+                              .buildBase64Attachment(
+                                payload = presentationPayload.value.getBytes(),
+                                mediaType = Some(PresentCredentialFormat.SDJWT)
+                              )
+                          ),
+                          thid = requestPresentation.thid.orElse(Some(requestPresentation.id)),
+                          from = requestPresentation.to,
+                          to = requestPresentation.from
+                        )
+                      )
+                    } yield presentation
+                  _ <- presentationService
+                    .markPresentationGenerated(id, presentation)
+                    .provideSomeLayer(ZLayer.succeed(walletAccessContext))
+                } yield ()).mapError(e => (walletAccessContext, handlePresentationErrors(e)))
+              } yield result
+
+              proverPresentationPendingToGeneratedFlow
+                @@ ProverPresentationPendingToGeneratedSuccess.trackSuccess
+                @@ ProverPresentationPendingToGeneratedFailed.trackError
+                @@ ProverPresentationPendingToGenerated
+                @@ Metric
+                  .gauge("present_proof_flow_prover_presentation_pending_to_generated_flow_ms_gauge")
+                  .trackDurationWith(_.toMetricsSeconds)
+
         case PresentationRecord(
               id,
               _,
