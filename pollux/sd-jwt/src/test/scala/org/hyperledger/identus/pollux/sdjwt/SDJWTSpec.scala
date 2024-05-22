@@ -255,6 +255,17 @@ object SDJWTSpec extends ZIOSpecDefault {
       )
       assertTrue(ret == SDJWT.InvalidSignature)
     },
+    // methods
+    test("get iss field from PresentationJson") {
+      val ed25519KeyPair = KmpEd25519KeyOps.generateKeyPair
+      val issuerKey = IssuerPrivateKey(ed25519KeyPair.privateKey)
+      val issuerPublicKey = IssuerPublicKey(ed25519KeyPair.publicKey)
+
+      val credential = SDJWT.issueCredential(issuerKey, CLAIMS)
+      val presentation = SDJWT.createPresentation(credential, CLAIMS_PRESENTED)
+      // val ret = SDJWT.verifyPresentation(issuerPublicKey, presentation, CLAIMS_PRESENTED)
+      assert(presentation.iss)(isRight(equalTo("did:example:issuer")))
+    },
   )
 
 }

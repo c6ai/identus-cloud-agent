@@ -10,6 +10,7 @@ import scala.util.Try
 import scala.util.Failure
 import scala.util.Success
 import zio.json.*
+import java.util.Base64
 // TODO move to apollo
 private[sdjwt] object Utils {
 
@@ -129,7 +130,42 @@ object CredentialJson {
 opaque type PresentationJson = String
 object PresentationJson {
   def apply(value: String): PresentationJson = value
-  extension (c: PresentationJson) def value: String = c
+  extension (c: PresentationJson) {
+    def value: String = c
+
+    private def asJsonObject: Either[String, ast.Json.Obj] = c
+      .fromJson[ast.Json]
+      .map(_.asObject)
+      .flatMap {
+        case None          => Left("PresentationJson must the a Json Object")
+        case Some(jsonObj) => Right(jsonObj)
+      }
+    def payload: Either[String, String] =
+      asJsonObject.flatMap {
+        _.get("payload") match
+          case None => Left("PresentationJson must have the field 'payload'")
+          case Some(ast.Json.Str(payload)) =>
+            Right(
+              String(
+                Base64.getDecoder().decode(payload) // TODO make it safe
+              )
+            )
+          case Some(_) => Left("PresentationJson must have the field 'payload' as a Base64 String")
+      }
+    def iss: Either[String, String] =
+      payload.flatMap {
+        _.fromJson[ast.Json]
+          .map(_.asObject)
+          .flatMap {
+            case None => Left("The payload in PresentationJson must the a Json Object")
+            case Some(jsonObj) =>
+              jsonObj.get("iss") match
+                case None                    => Left("The payload in PresentationJson must have the field 'iss'")
+                case Some(ast.Json.Str(iss)) => Right(iss)
+                case Some(_)                 => Left("PresentationJson must have the field 'iss' as a String")
+          }
+      }
+  }
 }
 
 object SDJWT {
