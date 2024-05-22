@@ -191,6 +191,12 @@ object SDJWT {
     issueCredential(issueKey, claims.toJson, None)
   }
 
+  def issueCredentialWithIssuerDid(issueKey: IssuerPrivateKey, claims: String, issuerDid: String): CredentialJson = {
+    val claims = claimsMap ++
+      Map("sub" -> "did:example:holder", "iss" -> issuerDid, "iat" -> 1683000000, "exp" -> 1883000000)
+    issueCredential(issueKey, claims, None)
+  }
+
   def issueCredential(
       issueKey: IssuerPrivateKey,
       claims: String,

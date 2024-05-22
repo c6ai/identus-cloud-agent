@@ -1367,9 +1367,10 @@ private class CredentialServiceImpl(
         case succeeded: DIDResolutionSucceeded => succeeded.didDocument.authentication.map(x => x)
       }
 
-      credential = SDJWT.issueCredential(
+      credential = SDJWT.issueCredentialWithIssuerDid(
         sdJwtPrivateKey,
-        claims.asJson.noSpaces
+        claims.asJson.noSpaces,
+        jwtPresentation.iss,
       ) // FIXME TO ADD Key of the Holder This issue is also with JWT
 
       issueCredential = IssueCredential.build(

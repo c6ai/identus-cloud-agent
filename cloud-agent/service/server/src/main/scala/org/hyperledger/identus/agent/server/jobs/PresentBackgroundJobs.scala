@@ -745,7 +745,139 @@ object PresentBackgroundJobs extends BackgroundJobsHelper {
               _,
               _
             ) => // Verifier
-          ??? // FIXME
+          ZIO.logDebug("PresentationRecord: PresentationReceived SDJWT") *> ZIO.unit
+          val clock = java.time.Clock.system(ZoneId.systemDefault)
+          presentation match
+            case None => ZIO.fail(InvalidState("PresentationRecord in 'PresentationReceived' with no Presentation"))
+            case Some(p) =>
+              val verifierPresentationReceivedToProcessed =
+                for {
+                  walletAccessContext <- buildWalletAccessContextLayer(p.to)
+                  result <- (for {
+                    didResolverService <- ZIO.service[JwtDidResolver]
+                    credentialsValidationResult <- p.attachments.head.data match {
+                      case Base64(data) =>
+                        val base64Decoded = new String(java.util.Base64.getDecoder.decode(data))
+                        val maybePresentationOptions: Either[PresentationError, Option[
+                          org.hyperledger.identus.pollux.core.model.presentation.Options
+                        ]] =
+                          mayBeRequestPresentation
+                            .map(
+                              _.attachments.headOption
+                                .map(attachment =>
+                                  decode[org.hyperledger.identus.mercury.model.JsonData](
+                                    attachment.data.asJson.noSpaces
+                                  )
+                                    .flatMap(data =>
+                                      org.hyperledger.identus.pollux.core.model.presentation.PresentationAttachment.given_Decoder_PresentationAttachment
+                                        .decodeJson(data.json.asJson)
+                                        .map(_.options)
+                                        .leftMap(err =>
+                                          PresentationDecodingError(
+                                            new Throwable(s"PresentationAttachment decoding error: $err")
+                                          )
+                                        )
+                                    )
+                                    .leftMap(err =>
+                                      PresentationDecodingError(new Throwable(s"JsonData decoding error: $err"))
+                                    )
+                                )
+                                .getOrElse(Right(None))
+                            )
+                            .getOrElse(Left(UnexpectedError("RequestPresentation NotFound")))
+                        val presentationValidationResult = for {
+                          _ <- ZIO.fromEither(maybePresentationOptions.map {
+                            case Some(options) =>
+                              JwtPresentation.validatePresentation(
+                                JWT(base64Decoded),
+                                options.domain,
+                                options.challenge
+                              )
+                            case _ => Validation.unit
+                          })
+                          verificationConfig <- ZIO.service[AppConfig].map(_.agent.verification)
+                          _ <- ZIO.log(s"VerificationConfig: ${verificationConfig}")
+
+                          // https://www.w3.org/TR/vc-data-model/#proofs-signatures-0
+                          // A proof is typically attached to a verifiable presentation for authentication purposes
+                          // and to a verifiable credential as a method of assertion.
+                          httpLayer <- ZIO.service[HttpClient]
+                          httpUrlResolver = new UriResolver {
+                            override def resolve(uri: String): IO[GenericUriResolverError, String] = {
+                              val res = HttpClient
+                                .get(uri)
+                                .map(x => x.bodyAsString)
+                                .provideSomeLayer(ZLayer.succeed(httpLayer))
+                              res.mapError(err => SchemaSpecificResolutionError("http", err))
+                            }
+                          }
+                          genericUriResolver = GenericUriResolver(
+                            Map(
+                              "data" -> DataUrlResolver(),
+                              "http" -> httpUrlResolver,
+                              "https" -> httpUrlResolver
+                            )
+                          )
+                          result <- JwtPresentation
+                            .verify(
+                              JWT(base64Decoded),
+                              verificationConfig.toPresentationVerificationOptions()
+                            )(didResolverService, genericUriResolver)(clock)
+                            .mapError(error => PresentationError.UnexpectedError(error.mkString))
+                        } yield result
+
+                        presentationValidationResult
+
+                      case any => ZIO.fail(NotImplemented)
+                    }
+                    _ <- credentialsValidationResult match
+                      case l @ Failure(_, _) => ZIO.logError(s"CredentialsValidationResult: $l")
+                      case l @ Success(_, _) => ZIO.logInfo(s"CredentialsValidationResult: $l")
+                    service <- ZIO.service[PresentationService]
+                    presReceivedToProcessedAspect = CustomMetricsAspect.endRecordingTime(
+                      s"${record.id}_present_proof_flow_verifier_presentation_received_to_verification_success_or_failure_ms_gauge",
+                      "present_proof_flow_verifier_presentation_received_to_verification_success_or_failure_ms_gauge"
+                    )
+                    _ <- credentialsValidationResult match {
+                      case Success(log, value) =>
+                        service
+                          .markPresentationVerified(id)
+                          .provideSomeLayer(ZLayer.succeed(walletAccessContext)) @@ presReceivedToProcessedAspect
+                      case Failure(log, error) => {
+                        for {
+                          _ <- service
+                            .markPresentationVerificationFailed(id)
+                            .provideSomeLayer(ZLayer.succeed(walletAccessContext)) @@ presReceivedToProcessedAspect
+                          didCommAgent <- buildDIDCommAgent(p.from).provideSomeLayer(
+                            ZLayer.succeed(walletAccessContext)
+                          )
+                          reportproblem = ReportProblem.build(
+                            fromDID = p.to,
+                            toDID = p.from,
+                            pthid = p.thid.getOrElse(p.id),
+                            code = ProblemCode("e.p.presentation-verification-failed"),
+                            comment = Some(error.mkString)
+                          )
+                          resp <- MessagingService
+                            .send(reportproblem.toMessage)
+                            .provideSomeLayer(didCommAgent)
+                          _ <- ZIO.log(s"CredentialsValidationResult: $error")
+                        } yield ()
+                      }
+                    }
+
+                  } yield ()).mapError(e => (walletAccessContext, handlePresentationErrors(e)))
+                } yield result
+              verifierPresentationReceivedToProcessed
+                @@ VerifierPresentationReceivedToProcessedSuccess.trackSuccess
+                @@ VerifierPresentationReceivedToProcessedFailed.trackError
+                @@ VerifierPresentationReceivedToProcessed
+                @@ Metric
+                  .gauge(
+                    "present_proof_flow_verifier_presentation_received_to_verification_success_or_failure_flow_ms_gauge"
+                  )
+                  .trackDurationWith(_.toMetricsSeconds)
+
         case PresentationRecord(
               _,
               _,
