@@ -43,6 +43,8 @@ import org.hyperledger.identus.pollux.sdjwt
 import org.hyperledger.identus.pollux.sdjwt.*
 import org.hyperledger.identus.shared.crypto.{Ed25519KeyPair, Ed25519PublicKey}
 
+import java.time.temporal.ChronoUnit
+
 object CredentialServiceImpl {
   val layer: URLayer[
     CredentialRepository & CredentialStatusListRepository & DidResolver & URIDereferencer & GenericSecretStorage &
@@ -1366,11 +1368,18 @@ private class CredentialServiceImpl(
         case failed: DIDResolutionFailed       => ???
         case succeeded: DIDResolutionSucceeded => succeeded.didDocument.authentication.map(x => x)
       }
+      // FIXME
 
-      credential = SDJWT.issueCredentialWithIssuerDid(
+      now = Instant.now.getEpochSecond
+      in30Days = Instant.now.plus(30, ChronoUnit.DAYS).getEpochSecond
+      _ = claims.add("iss", issuingDID.did.toString.asJson) // This is issuer did
+      _ = claims.add("sub", jwtPresentation.iss.asJson) // This is subject did
+      _ = claims.add("iat", now.asJson)
+      _ = claims.add("exp", in30Days.asJson)
+
+      credential = SDJWT.issueCredential(
         sdJwtPrivateKey,
         claims.asJson.noSpaces,
-        jwtPresentation.iss,
       ) // FIXME TO ADD Key of the Holder This issue is also with JWT
 
       issueCredential = IssueCredential.build(

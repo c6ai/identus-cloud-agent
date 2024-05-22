@@ -183,4 +183,25 @@ object CredentialService {
       }
     } yield claims
   }
+
+  def convertAttributesToMapClaims(
+                                     attributes: Seq[Attribute]
+                                   ): IO[CredentialServiceError, JsonObject] = {
+    for {
+      claims <- ZIO.foldLeft(attributes)(JsonObject()) { case (jsonObject, attr) =>
+        attr.media_type match
+          case None =>
+            ZIO.succeed(jsonObject.add(attr.name, attr.value.asJson))
+
+          case Some("application/json") =>
+            val jsonBytes = java.util.Base64.getUrlDecoder.decode(attr.value.getBytes(StandardCharsets.UTF_8))
+            io.circe.parser.parse(new String(jsonBytes, StandardCharsets.UTF_8)) match
+              case Right(value) => ZIO.succeed(jsonObject.add(attr.name, value))
+              case Left(error) => ZIO.fail(UnsupportedVCClaimsValue(error.message))
+
+          case Some(media_type) =>
+            ZIO.fail(UnsupportedVCClaimsMediaType(media_type))
+      }
+    } yield claims
+  }
 }
